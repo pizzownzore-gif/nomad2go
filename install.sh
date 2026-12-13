@@ -18,7 +18,8 @@ echo
 
 echo "[1/6] Updating Termux packages…"
 pkg update -y >/dev/null 2>&1 || true
-pkg install -y proot-distro curl termux-api unzip >/dev/null
+pkg upgrade -y >/dev/null 2>&1 || true
+pkg install -y proot-distro curl wget termux-api unzip >/dev/null
 
 echo "[2/6] Installing Debian (first time takes a few minutes)…"
 if [ -d "$PREFIX/var/lib/proot-distro/containers/debian/rootfs" ] || \
@@ -82,7 +83,7 @@ case "$answer" in
       termux-setup-storage
       sleep 3
     fi
-    curl -fsSL "$REPO/$APK.b64" | base64 -d > ~/storage/downloads/"$APK"
+    (curl -fsSL "$REPO/$APK.b64" || wget -qO- "$REPO/$APK.b64") | base64 -d > ~/storage/downloads/"$APK"
     echo
     echo "Almost done — one tap left:"
     echo "  In the Downloads screen that opens, tap"
