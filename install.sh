@@ -8,7 +8,7 @@
 set -e
 
 REPO="https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main"
-APK="pocket-nomad-frontend-1.0.apk"
+APK="pocket-nomad-frontend-1.1.apk"
 
 echo "==============================================="
 echo "  Pocket NOMAD installer"
@@ -82,7 +82,7 @@ case "$answer" in
       termux-setup-storage
       sleep 3
     fi
-    curl -fsSL -o ~/storage/downloads/"$APK" "$REPO/$APK"
+    curl -fsSL "$REPO/$APK.b64" | base64 -d > ~/storage/downloads/"$APK"
     echo
     echo "Almost done — one tap left:"
     echo "  In the Downloads screen that opens, tap"
