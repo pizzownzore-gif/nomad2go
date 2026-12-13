@@ -577,6 +577,40 @@ async function handle(req, res) {
     return;
   }
 
+  // Static pdf.js viewer files.
+  if (req.method === 'GET' && pathname.startsWith('/pdfjs/')) {
+    const rel = decodeURIComponent(pathname.slice('/pdfjs/'.length));
+    const file = path.join(__dirname, 'public', 'pdfjs', rel);
+    if (!file.startsWith(path.join(__dirname, 'public', 'pdfjs')) || !fs.existsSync(file)) {
+      sendJson(res, 404, { error: 'not found' }); return;
+    }
+    const types = { '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript',
+      '.css':'text/css', '.json':'application/json', '.svg':'image/svg+xml',
+      '.png':'image/png', '.gif':'image/gif', '.properties':'text/plain',
+      '.bcmap':'application/octet-stream', '.pfb':'application/octet-stream',
+      '.ttf':'font/ttf', '.woff':'font/woff', '.woff2':'font/woff2' };
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+    return;
+  }
+
+  // Same-origin PDF proxy for the viewer (pdf.js blocks cross-origin files).
+  if (req.method === 'GET' && pathname === '/pdfproxy') {
+    const target = url.searchParams.get('url') || '';
+    if (!/^http:\/\/127\.0\.0\.1:\d+\//.test(target)) {
+      sendJson(res, 400, { error: 'local urls only' }); return;
+    }
+    http.get(target, (up) => {
+      res.writeHead(up.statusCode, {
+        'Content-Type': up.headers['content-type'] || 'application/pdf',
+        'Content-Length': up.headers['content-length'] || undefined,
+        'Accept-Ranges': 'none',
+      });
+      up.pipe(res);
+    }).on('error', () => sendJson(res, 502, { error: 'fetch failed' }));
+    return;
+  }
+
   if (req.method === 'GET' && pathname === '/api/services') {
     const list = await Promise.all(catalog.map(serviceStatus));
     sendJson(res, 200, list);
