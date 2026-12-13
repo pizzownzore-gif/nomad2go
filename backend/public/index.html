@@ -196,6 +196,7 @@
 <body>
 <header>
   <h1>Pocket NOMAD<span class="sub">offline services, in your pocket</span></h1>
+  <button id="lanToggle" type="button">Share on Wi-Fi: off</button>
   <button id="themeToggle" type="button">Pip-Boy</button>
 </header>
 
@@ -211,6 +212,7 @@
 var openLogs = {};        // id -> true when the log box is expanded
 var openInstallLogs = {}; // id -> true while install log is expanded
 var logCache = {};        // elementId -> last log text (survives re-render)
+var logScroll = {};       // elementId -> { top, atBottom } (survives re-render)
 var openPicker = null;    // { id, selected } while install options are shown
 var lastServices = [];
 
@@ -412,8 +414,25 @@ function cardHtml(svc) {
 function renderServices(services) {
   lastServices = services;
   var scrollY = window.scrollY;
+  // The 3-second poll rebuilds every card, which would reset an open
+  // log to the top and make an error at the bottom unreadable.
+  // Remember where each open log was scrolled to and restore it.
+  document.querySelectorAll('.logbox.open').forEach(function (box) {
+    var pre = box.querySelector('pre');
+    if (!pre) return;
+    logScroll[box.id] = {
+      top: pre.scrollTop,
+      atBottom: pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30
+    };
+  });
   document.getElementById('cards').innerHTML = services.map(cardHtml).join('');
   window.scrollTo(0, scrollY);
+  document.querySelectorAll('.logbox.open').forEach(function (box) {
+    var pre = box.querySelector('pre');
+    var saved = logScroll[box.id];
+    if (!pre || !saved) return;
+    pre.scrollTop = saved.atBottom ? pre.scrollHeight : saved.top;
+  });
   services.forEach(function (svc) {
     if (openLogs[svc.id]) refreshLogs(svc.id);
     if (openInstallLogs[svc.id] && !svc.installing) refreshInstallLog(svc.id);
@@ -447,10 +466,17 @@ function setLogText(elementId, lines) {
   var box = document.getElementById(elementId);
   if (!box) return;
   var pre = box.querySelector('pre');
-  var wasAtBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+  var saved = logScroll[elementId];
+  var wasAtBottom = (saved && saved.atBottom) ||
+    pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
   pre.textContent = lines.length ? lines.join('\n') : '(empty)';
   logCache[elementId] = pre.textContent;
   if (wasAtBottom) pre.scrollTop = pre.scrollHeight;
+  else if (saved) pre.scrollTop = saved.top;
+  logScroll[elementId] = {
+    top: pre.scrollTop,
+    atBottom: pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30
+  };
 }
 
 function refreshLogs(id) {
@@ -550,6 +576,22 @@ document.getElementById('cards').addEventListener('change', function (event) {
 });
 
 // Theme toggle (dark default, Pip-Boy phosphor green), persisted.
+var lanState = { lanMode: false, ip: null };
+function renderLan() {
+  document.getElementById('lanToggle').textContent = lanState.lanMode
+    ? 'Share on Wi-Fi: ON' + (lanState.ip ? ' (' + lanState.ip + ':8080)' : '')
+    : 'Share on Wi-Fi: off';
+}
+api('/api/lan').then(function (r) { lanState = r; renderLan(); }).catch(function () {});
+document.getElementById('lanToggle').addEventListener('click', function () {
+  var turnOn = !lanState.lanMode;
+  if (turnOn && !confirm('Share Pocket NOMAD with everyone on this Wi-Fi? Anyone on the network can open the dashboard and services.')) return;
+  post('/api/lan', { on: turnOn }).then(function (r) {
+    lanState = r; renderLan(); poll();
+    if (r.lanMode && r.ip) alert('Others on this Wi-Fi can open:\nhttp://' + r.ip + ':8080');
+  }).catch(function (e) { alert(e.message); });
+});
+
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   document.getElementById('themeToggle').textContent =

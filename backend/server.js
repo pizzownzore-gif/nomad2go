@@ -19,7 +19,7 @@ const os = require('os');
 const { spawn, execFile } = require('child_process');
 
 const BASE_DIR = __dirname;
-const HOST = process.env.POCKET_HOST || '127.0.0.1';
+const HOST = '0.0.0.0'; // remote access gated by LAN toggle below
 const PORT = parseInt(process.env.POCKET_PORT || '8080', 10);
 const CATALOG_PATH = process.env.POCKET_CATALOG || path.join(BASE_DIR, 'catalog.json');
 const INDEX_PATH = path.join(BASE_DIR, 'public', 'index.html');
@@ -80,7 +80,8 @@ function substitute(template, svc) {
   return String(template)
     .replaceAll('{appDir}', appDir(svc.id))
     .replaceAll('{dataDir}', dataDir(svc.id))
-    .replaceAll('{port}', String(svc.port));
+    .replaceAll('{port}', String(svc.port))
+    .replaceAll('{host}', state.lanMode ? '0.0.0.0' : '127.0.0.1');
 }
 
 function pidAlive(pid) {
@@ -545,6 +546,9 @@ function sendJson(res, status, body) {
 }
 
 async function handle(req, res) {
+  const remote = req.socket.remoteAddress || '';
+  const isLocal = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+  if (!isLocal && !state.lanMode) { res.writeHead(403); res.end('LAN sharing is off'); return; }
   const url = new URL(req.url, 'http://127.0.0.1');
   const pathname = url.pathname;
   // Read the (tiny) JSON body, if any. Only install takes one: { option }.
@@ -614,6 +618,26 @@ async function handle(req, res) {
   if (req.method === 'GET' && pathname === '/api/services') {
     const list = await Promise.all(catalog.map(serviceStatus));
     sendJson(res, 200, list);
+    return;
+  }
+
+  if (pathname === '/api/lan') {
+    if (req.method === 'POST') {
+      state.lanMode = !!(body && body.on);
+      saveState();
+      // Restart running services so they rebind.
+      for (const svc of catalog) {
+        if (runningPid(svc.id)) { await stopService(svc); startService(svc); }
+      }
+    }
+    const nets = require('os').networkInterfaces();
+    let ip = null;
+    for (const list of Object.values(nets)) {
+      for (const n of list || []) {
+        if (n.family === 'IPv4' && !n.internal) ip = n.address;
+      }
+    }
+    sendJson(res, 200, { lanMode: !!state.lanMode, ip });
     return;
   }
 

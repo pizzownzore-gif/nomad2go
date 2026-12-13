@@ -71,7 +71,7 @@
   "name": "Kiwix Library",
   "port": 8081,
   "recipe": "recipes/install-kiwix.sh",
-  "startCommand": "{appDir}/kiwix-serve --port {port} --address 127.0.0.1 {dataDir}/*.zim",
+  "startCommand": "{appDir}/kiwix-serve --port {port} --address {host} {dataDir}/*.zim",
   "tagline": "Offline Wikipedia & reference library (ZIM files)",
   "installGroups": [
    {
@@ -86,7 +86,7 @@
  },
  {
   "env": {
-   "OLLAMA_HOST": "127.0.0.1:11434",
+   "OLLAMA_HOST": "{host}:11434",
    "OLLAMA_MODELS": "{dataDir}/models",
    "OLLAMA_ORIGINS": "*"
   },
@@ -136,7 +136,7 @@
   "name": "flatnotes",
   "port": 8082,
   "recipe": "recipes/install-flatnotes.sh",
-  "startCommand": "{appDir}/.venv/bin/python -m uvicorn main:app --app-dir {appDir}/server --host 127.0.0.1 --port {port}",
+  "startCommand": "{appDir}/.venv/bin/python -m uvicorn main:app --app-dir {appDir}/server --host {host} --port {port}",
   "tagline": "Markdown notes in a flat folder, no database"
  },
  {
@@ -147,7 +147,7 @@
   "name": "CyberChef",
   "port": 8083,
   "recipe": "recipes/install-cyberchef.sh",
-  "startCommand": "python3 -m http.server {port} --bind 127.0.0.1 --directory {appDir}",
+  "startCommand": "python3 -m http.server {port} --bind {host} --directory {appDir}",
   "tagline": "The Cyber Swiss Army Knife \u2014 encoding & data tools"
  },
  {
@@ -744,7 +744,7 @@
   "port": 8088,
   "healthPath": "/",
   "recipe": "recipes/install-homebox.sh",
-  "startCommand": "bash {appDir}/run.sh {port} {appDir} {dataDir}",
+  "startCommand": "bash {appDir}/run.sh {port} {appDir} {dataDir} {host}",
   "env": {},
   "hint": "First open: create your account. Inventory data stays on this phone."
  },
@@ -755,7 +755,7 @@
   "port": 8089,
   "healthPath": "/",
   "recipe": "recipes/install-kolibri.sh",
-  "startCommand": "bash {appDir}/run.sh {port} {appDir} {dataDir}",
+  "startCommand": "bash {appDir}/run.sh {port} {appDir} {dataDir} {host}",
   "env": {},
   "hint": "First open runs facility setup. Then import channels from inside Kolibri (needs internet once)."
  }

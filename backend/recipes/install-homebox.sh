@@ -18,7 +18,7 @@ fi
 cat > "$APP_DIR/run.sh" <<'RUN'
 #!/usr/bin/env bash
 # args: port appDir dataDir
-export HBOX_WEB_HOST=127.0.0.1
+export HBOX_WEB_HOST="${4:-127.0.0.1}"
 export HBOX_WEB_PORT="$1"
 export HBOX_STORAGE_DATA="$3"
 export HBOX_AUTH_API_KEY_PEPPER="$(cat "$3/pepper")"

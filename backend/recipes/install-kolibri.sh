@@ -12,7 +12,7 @@ cat > "$APP_DIR/run.sh" <<'RUN'
 #!/usr/bin/env bash
 # args: port appDir dataDir
 export KOLIBRI_HOME="$3"
-exec python3 "$2/kolibri.pex" start --foreground --port "$1"
+exec python3 "$2/kolibri.pex" start --foreground --port "$1" --listen-address "${4:-127.0.0.1}"
 RUN
 chmod +x "$APP_DIR/run.sh"
 echo "==> Kolibri installed. First open runs facility setup;"
