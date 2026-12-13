@@ -336,6 +336,9 @@ function cardHtml(svc) {
     buttons += '<button data-action="install" data-id="' + svc.id + '">Reinstall</button>';
   }
   buttons += '<button data-action="toggle-logs" data-id="' + svc.id + '">Logs</button>';
+  if (svc.lastError && !svc.installing) {
+    buttons += '<button data-action="toggle-install-log" data-id="' + svc.id + '">Install log</button>';
+  }
 
   var meta = '<span>port ' + svc.port + '</span>' +
     '<span>' + esc(statusText(svc)) + '</span>' +
@@ -387,6 +390,7 @@ function renderServices(services) {
   document.getElementById('cards').innerHTML = services.map(cardHtml).join('');
   services.forEach(function (svc) {
     if (openLogs[svc.id]) refreshLogs(svc.id);
+    if (openInstallLogs[svc.id] && !svc.installing) refreshInstallLog(svc.id);
     if (svc.installing) {
       openInstallLogs[svc.id] = true;
       var box = document.getElementById('install-log-' + svc.id);
