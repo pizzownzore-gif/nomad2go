@@ -469,7 +469,8 @@ function poll() {
   Promise.all([api('/api/services'), api('/api/system')])
     .then(function (results) {
       document.getElementById('banner').style.display = 'none';
-      renderServices(results[0]);
+      lastServices = results[0];
+      if (!openPicker) renderServices(results[0]);
       renderSystem(results[1]);
     })
     .catch(function () {
