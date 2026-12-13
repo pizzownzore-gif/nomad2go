@@ -719,5 +719,16 @@
     }
    }
   ]
+ },
+ {
+  "id": "homebox",
+  "name": "Homebox",
+  "tagline": "Home inventory \u2014 track what you own and where it is",
+  "port": 8088,
+  "healthPath": "/",
+  "recipe": "recipes/install-homebox.sh",
+  "startCommand": "bash {appDir}/run.sh {port} {appDir} {dataDir}",
+  "env": {},
+  "hint": "First open: create your account. Inventory data stays on this phone."
  }
 ]
