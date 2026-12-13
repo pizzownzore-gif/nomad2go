@@ -762,14 +762,17 @@ server.on('error', (err) => {
 (function ensurePdfViewer() {
   const dir = path.join(__dirname, 'public', 'pdfjs');
   if (fs.existsSync(path.join(dir, '.legacy'))) return;
-  const { execFile } = require('child_process');
   const zip = path.join(__dirname, 'pdfjs.zip');
   const url = 'https://github.com/mozilla/pdf.js/releases/download/v6.5.438/pdfjs-6.5.438-legacy-dist.zip';
-  execFile('wget', ['-q', '-O', zip, url], (err) => {
-    if (err) return;
+  const { execFile } = require('child_process');
+  console.log('Downloading PDF viewer...');
+  execFile('curl', ['-fsSL', '-o', zip, url], (err) => {
+    if (err) { console.log('PDF viewer download failed:', err.message); return; }
     fs.mkdirSync(dir, { recursive: true });
-    execFile('python3', ['-m', 'zipfile', '-e', zip, dir], () => {
+    execFile('python3', ['-m', 'zipfile', '-e', zip, dir], (err2) => {
+      if (err2) { console.log('PDF viewer extract failed:', err2.message); return; }
       try { fs.unlinkSync(zip); fs.writeFileSync(path.join(dir, '.legacy'), '1'); } catch (e) {}
+      console.log('PDF viewer ready.');
     });
   });
 })();
