@@ -724,6 +724,22 @@ server.on('error', (err) => {
   throw err;
 });
 
+// Bundle a PDF viewer (pdf.js) so Kiwix PDFs open in-app.
+(function ensurePdfViewer() {
+  const dir = path.join(__dirname, 'public', 'pdfjs');
+  if (fs.existsSync(path.join(dir, 'web', 'viewer.html'))) return;
+  const { execFile } = require('child_process');
+  const zip = path.join(__dirname, 'pdfjs.zip');
+  const url = 'https://github.com/mozilla/pdf.js/releases/download/v6.5.438/pdfjs-6.5.438-dist.zip';
+  execFile('wget', ['-q', '-O', zip, url], (err) => {
+    if (err) return;
+    fs.mkdirSync(dir, { recursive: true });
+    execFile('python3', ['-m', 'zipfile', '-e', zip, dir], () => {
+      try { fs.unlinkSync(zip); } catch (e) {}
+    });
+  });
+})();
+
 server.listen(PORT, HOST, () => {
   console.log(`Pocket NOMAD listening on http://${HOST}:${PORT}/`);
   console.log(`Catalog: ${catalog.map((s) => s.id).join(', ') || '(empty)'}`);
