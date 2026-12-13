@@ -21,7 +21,8 @@ pkg update -y >/dev/null 2>&1 || true
 pkg install -y proot-distro curl termux-api unzip >/dev/null
 
 echo "[2/6] Installing Debian (first time takes a few minutes)…"
-if proot-distro list 2>/dev/null | grep -qi "debian.*installed"; then
+if [ -d "$PREFIX/var/lib/proot-distro/containers/debian/rootfs" ] || \
+   [ -d "$PREFIX/var/lib/proot-distro/installed-rootfs/debian" ]; then
   echo "      Debian already installed, keeping it."
 else
   proot-distro install debian
