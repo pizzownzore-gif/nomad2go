@@ -730,5 +730,16 @@
   "startCommand": "bash {appDir}/run.sh {port} {appDir} {dataDir}",
   "env": {},
   "hint": "First open: create your account. Inventory data stays on this phone."
+ },
+ {
+  "id": "kolibri",
+  "name": "Kolibri Education",
+  "tagline": "K-12 learning platform \u2014 Khan Academy and more, offline",
+  "port": 8089,
+  "healthPath": "/",
+  "recipe": "recipes/install-kolibri.sh",
+  "startCommand": "bash {appDir}/run.sh {port} {appDir} {dataDir}",
+  "env": {},
+  "hint": "First open runs facility setup. Then import channels from inside Kolibri (needs internet once)."
  }
 ]
