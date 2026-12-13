@@ -1,0 +1,192 @@
+[
+  {
+    "env": {},
+    "healthPath": "/",
+    "hint": "Add .zim files to data/kiwix, then restart.",
+    "id": "kiwix",
+    "installOptions": [
+      {
+        "description": "Simple English Wikipedia, article introductions only. Smallest download; title search only, no full-text search.",
+        "env": {
+          "KIWIX_ZIM_NAME": "wikipedia_en-simple_all_mini"
+        },
+        "id": "light",
+        "label": "Light",
+        "size": "~0.5 GB"
+      },
+      {
+        "default": true,
+        "description": "Simple English Wikipedia, full articles, no pictures. Full-text search works. Best balance for a phone.",
+        "env": {
+          "KIWIX_ZIM_NAME": "wikipedia_en-simple_all_nopic"
+        },
+        "id": "standard",
+        "label": "Standard",
+        "size": "~1 GB"
+      },
+      {
+        "description": "All of English Wikipedia, full articles, no pictures. Very large download \u2014 Wi-Fi, storage, and patience required.",
+        "env": {
+          "KIWIX_ZIM_NAME": "wikipedia_en_all_nopic"
+        },
+        "id": "full",
+        "label": "Full",
+        "size": "~49 GB"
+      }
+    ],
+    "name": "Kiwix Library",
+    "port": 8081,
+    "recipe": "recipes/install-kiwix.sh",
+    "startCommand": "{appDir}/kiwix-serve --port {port} --address 127.0.0.1 {dataDir}/*.zim",
+    "tagline": "Offline Wikipedia & reference library (ZIM files)"
+  },
+  {
+    "env": {
+      "OLLAMA_HOST": "127.0.0.1:11434",
+      "OLLAMA_MODELS": "{dataDir}/models",
+      "OLLAMA_ORIGINS": "*"
+    },
+    "healthPath": "/api/version",
+    "hint": "Download a model below, then use the AI Chat card to talk to it.",
+    "id": "ollama",
+    "name": "Ollama AI",
+    "port": 11434,
+    "pullLabel": "Download model",
+    "pullOptions": [
+      {
+        "description": "Fastest, runs on almost any phone. Good for simple questions and summaries.",
+        "id": "llama3.2:1b",
+        "label": "Light \u2014 Llama 3.2 1B",
+        "size": "~1.3 GB"
+      },
+      {
+        "default": true,
+        "description": "Best balance of smarts and speed on a phone. Start here.",
+        "id": "llama3.2:3b",
+        "label": "Standard \u2014 Llama 3.2 3B",
+        "size": "~2.0 GB"
+      },
+      {
+        "description": "Noticeably smarter, slower. Wants a phone with plenty of RAM.",
+        "id": "llama3.1:8b",
+        "label": "Large \u2014 Llama 3.1 8B",
+        "size": "~4.9 GB"
+      }
+    ],
+    "recipe": "recipes/install-ollama.sh",
+    "startCommand": "ollama serve",
+    "tagline": "Local AI models \u2014 chat & API, no cloud"
+  },
+  {
+    "env": {
+      "FLATNOTES_AUTH_TYPE": "none",
+      "FLATNOTES_PATH": "{dataDir}"
+    },
+    "healthPath": "/",
+    "hint": "Notes are plain .md files in data/flatnotes.",
+    "id": "flatnotes",
+    "name": "flatnotes",
+    "port": 8082,
+    "recipe": "recipes/install-flatnotes.sh",
+    "startCommand": "{appDir}/.venv/bin/python -m uvicorn main:app --app-dir {appDir}/server --host 127.0.0.1 --port {port}",
+    "tagline": "Markdown notes in a flat folder, no database"
+  },
+  {
+    "env": {},
+    "healthPath": "/",
+    "hint": "Runs fully offline in your browser once loaded.",
+    "id": "cyberchef",
+    "name": "CyberChef",
+    "port": 8083,
+    "recipe": "recipes/install-cyberchef.sh",
+    "startCommand": "python3 -m http.server {port} --bind 127.0.0.1 --directory {appDir}",
+    "tagline": "The Cyber Swiss Army Knife \u2014 encoding & data tools"
+  },
+  {
+    "id": "chat",
+    "name": "AI Chat",
+    "tagline": "Chat with your Ollama models, fully offline",
+    "port": 8087,
+    "healthPath": "/",
+    "recipe": "recipes/install-chat.sh",
+    "startCommand": "python3 {appDir}/server.py {port}",
+    "env": {},
+    "hint": "Needs Ollama started with a model downloaded. Pick the model at the top of the chat page."
+  },
+  {
+    "id": "maps",
+    "name": "Offline Maps",
+    "tagline": "Downloadable regional maps \u2014 no signal needed",
+    "port": 8085,
+    "healthPath": "/",
+    "recipe": "recipes/install-maps.sh",
+    "startCommand": "python3 {appDir}/server.py {port} {appDir} {dataDir}",
+    "env": {},
+    "hint": "Pick a region at install; reinstall to change region. Map data \u00a9 OpenStreetMap contributors, via Protomaps.",
+    "installOptions": [
+      {
+        "id": "georgia",
+        "label": "Georgia",
+        "size": "few hundred MB",
+        "description": "Whole state, street-level detail (zoom 15).",
+        "default": true,
+        "env": {
+          "MAP_BBOX": "-85.61,30.36,-80.84,35.00",
+          "MAP_MAXZOOM": "15"
+        }
+      },
+      {
+        "id": "southeast",
+        "label": "Southeast US",
+        "size": "~1 GB",
+        "description": "GA, FL, AL, SC, NC, TN \u2014 town-level detail (zoom 13).",
+        "env": {
+          "MAP_BBOX": "-91.20,24.40,-75.40,36.60",
+          "MAP_MAXZOOM": "13"
+        }
+      },
+      {
+        "id": "usa",
+        "label": "Whole USA",
+        "size": "~1-2 GB",
+        "description": "Continental US, highway/town detail (zoom 11).",
+        "env": {
+          "MAP_BBOX": "-125.00,24.00,-66.00,50.00",
+          "MAP_MAXZOOM": "11"
+        }
+      }
+    ]
+  },
+  {
+    "id": "drugref",
+    "name": "Drug Reference",
+    "tagline": "Offline FDA drug labels \u2014 search by drug name or symptom",
+    "port": 8086,
+    "healthPath": "/",
+    "recipe": "recipes/install-drugref.sh",
+    "startCommand": "python3 {appDir}/app.py {port} {dataDir}",
+    "env": {},
+    "hint": "Informational only, not medical advice. Data: openFDA (CC0). First install downloads ~1.9 GB on Wi-Fi.",
+    "installOptions": [
+      {
+        "id": "otc",
+        "label": "Over-the-counter only",
+        "size": "~1.9 GB download",
+        "description": "OTC labels \u2014 the ones you can actually buy and use without a prescription. Best for collapse/self-care use.",
+        "default": true,
+        "env": {
+          "DRUG_SCOPE": "otc"
+        }
+      },
+      {
+        "id": "all",
+        "label": "Everything (Rx + OTC)",
+        "size": "~1.9 GB download, bigger database",
+        "description": "All ~265,000 FDA labels including prescription drugs.",
+        "env": {
+          "DRUG_SCOPE": "all"
+        }
+      }
+    ]
+  }
+]

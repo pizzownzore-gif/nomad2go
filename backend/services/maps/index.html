@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket NOMAD — Offline Maps</title>
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>html,body,#map{margin:0;height:100%}#note{position:absolute;z-index:2;left:8px;bottom:8px;background:rgba(255,255,255,.85);padding:4px 8px;font:12px system-ui;border-radius:6px}</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="note">Offline map — © OpenStreetMap contributors</div>
+<script src="maplibre-gl.js"></script>
+<script src="pmtiles.js"></script>
+<script>
+var protocol = new pmtiles.Protocol();
+maplibregl.addProtocol('pmtiles', protocol.tile);
+
+function layer(id, type, sourceLayer, paint, layout, minzoom, filter) {
+  var l = { id: id, type: type, source: 'protomaps', 'source-layer': sourceLayer, paint: paint };
+  if (layout) l.layout = layout;
+  if (minzoom) l.minzoom = minzoom;
+  if (filter) l.filter = filter;
+  return l;
+}
+
+var style = {
+  version: 8,
+  glyphs: location.origin + '/fonts/{fontstack}/{range}.pbf',
+  sources: {
+    protomaps: { type: 'vector', url: 'pmtiles://' + location.origin + '/data/map.pmtiles', attribution: '© OpenStreetMap' }
+  },
+  layers: [
+    { id: 'background', type: 'background', paint: { 'background-color': '#e8e4d8' } },
+    layer('earth', 'fill', 'earth', { 'fill-color': '#e8e4d8' }),
+    layer('landuse', 'fill', 'landuse', { 'fill-color': '#d8e6c3', 'fill-opacity': 0.6 }),
+    layer('water', 'fill', 'water', { 'fill-color': '#a8c8e8' }),
+    layer('buildings', 'fill', 'buildings', { 'fill-color': '#d9d0c0' }, null, 13),
+    layer('roads-minor', 'line', 'roads', { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 15, 4] }),
+    layer('roads-major', 'line', 'roads', { 'line-color': '#f7c873', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 12, 3, 15, 8] },
+      null, 0, ['in', ['get', 'kind'], ['literal', ['highway', 'major_road']]]),
+    layer('boundaries', 'line', 'boundaries', { 'line-color': '#999999', 'line-dasharray': [3, 2], 'line-width': 1 }),
+    layer('places', 'symbol', 'places', { 'text-color': '#333333', 'text-halo-color': '#ffffff', 'text-halo-width': 1.2 },
+      { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 6, 11, 12, 14] })
+  ]
+};
+
+var map = new maplibregl.Map({
+  container: 'map',
+  style: style,
+  center: [-83.2, 33.6],
+  zoom: 7
+});
+map.addControl(new maplibregl.NavigationControl());
+map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: true }));
+
+// Center on the downloaded region once its bounds are known.
+new pmtiles.PMTiles(location.origin + '/data/map.pmtiles').getHeader().then(function (h) {
+  map.fitBounds([[h.minLon, h.minLat], [h.maxLon, h.maxLat]], { padding: 10 });
+}).catch(function () {});
+</script>
+</body>
+</html>

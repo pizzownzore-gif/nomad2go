@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket NOMAD — AI Chat</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; display: flex; flex-direction: column; height: 100dvh; }
+  header { padding: 10px 14px; background: #1c1c1c; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  header b { font-size: 17px; }
+  select, button { font-size: 15px; padding: 7px 10px; border-radius: 8px; border: 1px solid #444; background: #262626; color: #eee; }
+  #log { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 88%; padding: 10px 13px; border-radius: 14px; white-space: pre-wrap; line-height: 1.45; }
+  .user { align-self: flex-end; background: #14532d; }
+  .ai { align-self: flex-start; background: #262626; }
+  .err { align-self: center; background: #5b1a1a; }
+  footer { display: flex; gap: 8px; padding: 10px; background: #1c1c1c; }
+  #input { flex: 1; font-size: 16px; padding: 11px; border-radius: 10px; border: 1px solid #444; background: #262626; color: #eee; }
+  #send { background: #16a34a; border: none; font-weight: bold; padding: 0 20px; }
+</style>
+</head>
+<body>
+<header>
+  <b>AI Chat</b>
+  <select id="model"><option>loading models…</option></select>
+  <button id="clear">New chat</button>
+  <span id="status" style="color:#999;font-size:13px"></span>
+</header>
+<div id="log"></div>
+<footer>
+  <input id="input" placeholder="Ask anything — runs 100% on this phone" autocomplete="off">
+  <button id="send">Send</button>
+</footer>
+<script>
+var OLLAMA = '';
+var history = [];
+var log = document.getElementById('log');
+var input = document.getElementById('input');
+var modelSel = document.getElementById('model');
+var status = document.getElementById('status');
+
+function addMsg(cls, text) {
+  var d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+fetch(OLLAMA + '/api/tags').then(function (r) { return r.json(); }).then(function (data) {
+  modelSel.innerHTML = '';
+  (data.models || []).forEach(function (m) {
+    var o = document.createElement('option');
+    o.value = m.name; o.textContent = m.name;
+    modelSel.appendChild(o);
+  });
+  if (!modelSel.options.length) {
+    modelSel.innerHTML = '<option value="">no models downloaded</option>';
+    status.textContent = 'Download a model from the Ollama card first.';
+  }
+}).catch(function () {
+  modelSel.innerHTML = '<option value="">Ollama not reachable</option>';
+  status.textContent = 'Start Ollama from the dashboard, then reload.';
+});
+
+document.getElementById('clear').onclick = function () { history = []; log.innerHTML = ''; };
+
+async function send() {
+  var text = input.value.trim();
+  if (!text || !modelSel.value) return;
+  input.value = '';
+  addMsg('user', text);
+  history.push({ role: 'user', content: text });
+  var bubble = addMsg('ai', '…');
+  var full = '';
+  try {
+    var resp = await fetch(OLLAMA + '/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: modelSel.value, messages: history, stream: true })
+    });
+    var reader = resp.body.getReader();
+    var decoder = new TextDecoder();
+    var buf = '';
+    while (true) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      buf += decoder.decode(chunk.value, { stream: true });
+      var lines = buf.split('\n');
+      buf = lines.pop();
+      for (var i = 0; i < lines.length; i++) {
+        if (!lines[i].trim()) continue;
+        var obj = JSON.parse(lines[i]);
+        if (obj.message && obj.message.content) {
+          full += obj.message.content;
+          bubble.textContent = full;
+          log.scrollTop = log.scrollHeight;
+        }
+      }
+    }
+    history.push({ role: 'assistant', content: full });
+  } catch (e) {
+    bubble.className = 'msg err';
+    bubble.textContent = 'Could not reach Ollama. Is it running on the dashboard?';
+  }
+}
+document.getElementById('send').onclick = send;
+input.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
+</script>
+</body>
+</html>

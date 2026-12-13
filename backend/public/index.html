@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket NOMAD</title>
+<style>
+  :root {
+    --bg: #101418;
+    --card: #1a2129;
+    --card-edge: #2a343f;
+    --text: #e8eef4;
+    --muted: #93a3b1;
+    --accent: #4da3ff;
+    --accent-text: #08131f;
+    --btn: #242f3a;
+    --btn-edge: #35434f;
+    --green: #3ddc84;
+    --amber: #ffb340;
+    --red: #ff5a5a;
+    --gray: #5c6b78;
+    --log-bg: #0b0f13;
+    --bar-bg: #242f3a;
+  }
+  html[data-theme="pipboy"] {
+    --bg: #04150a;
+    --card: #07220f;
+    --card-edge: #14532d;
+    --text: #7dff9a;
+    --muted: #3fae5f;
+    --accent: #39ff6a;
+    --accent-text: #03150a;
+    --btn: #0a2e16;
+    --btn-edge: #1d6b38;
+    --green: #39ff6a;
+    --amber: #ffd23f;
+    --red: #ff5a5a;
+    --gray: #2e6b41;
+    --log-bg: #02100a;
+    --bar-bg: #0a2e16;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html[data-theme="pipboy"] body {
+    font-family: ui-monospace, "Courier New", monospace;
+    text-shadow: 0 0 6px rgba(57, 255, 106, .45);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 16px 8px;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 26px; margin: 0; letter-spacing: .5px; }
+  h1 .sub { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  #themeToggle {
+    background: var(--btn);
+    color: var(--text);
+    border: 1px solid var(--btn-edge);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 14px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  #banner {
+    display: none;
+    max-width: 720px;
+    margin: 8px auto 0;
+    padding: 0 16px;
+  }
+  #banner div {
+    background: #3a1414;
+    color: #ffb3b3;
+    border: 1px solid #7a2b2b;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 14px;
+  }
+  html[data-theme="pipboy"] #banner div { background: #2a0a0a; }
+  #system {
+    max-width: 720px;
+    margin: 8px auto 0;
+    padding: 0 16px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  #system .row { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; flex-wrap: wrap; }
+  .bar {
+    height: 8px;
+    background: var(--bar-bg);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-top: 4px;
+  }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+  main { max-width: 720px; margin: 0 auto; padding: 14px 16px 40px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-edge);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .card-top { display: flex; align-items: flex-start; gap: 10px; }
+  .dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    margin-top: 5px; flex: none; background: var(--gray);
+  }
+  .dot.amber { background: var(--amber); }
+  .dot.green { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.red { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .card h2 { font-size: 19px; margin: 0; }
+  .tagline { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .error { color: var(--red); font-size: 13px; margin-top: 8px; word-break: break-word; }
+  .picker { margin-top: 14px; border: 1px solid var(--card-edge); border-radius: 12px; padding: 12px; }
+  .picker h3 { margin: 0 0 10px; font-size: 15px; }
+  .picker label {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 10px; border: 1px solid var(--card-edge); border-radius: 10px;
+    margin-bottom: 8px; cursor: pointer;
+  }
+  .picker label.selected { border-color: var(--accent); }
+  .picker input[type="radio"] { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+  .picker .opt-top { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 15px; }
+  .picker .opt-size { color: var(--muted); font-weight: 400; white-space: nowrap; }
+  .picker .opt-desc { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .picker .picker-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  button, a.btn {
+    background: var(--btn);
+    color: var(--text);
+    border: 1px solid var(--btn-edge);
+    border-radius: 10px;
+    padding: 0 16px;
+    min-height: 48px;
+    font-size: 15px;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+  button:active, a.btn:active { filter: brightness(1.25); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary, a.btn.primary {
+    background: var(--accent);
+    color: var(--accent-text);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .logbox { display: none; margin-top: 12px; }
+  .logbox.open { display: block; }
+  .logbox pre {
+    background: var(--log-bg);
+    border: 1px solid var(--card-edge);
+    border-radius: 10px;
+    padding: 10px;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    max-height: 260px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid var(--muted);
+    border-top-color: var(--text);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    margin-right: 8px;
+    vertical-align: -2px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 16px 32px;
+    color: var(--muted); font-size: 12px; text-align: center;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pocket NOMAD<span class="sub">offline services, in your pocket</span></h1>
+  <button id="themeToggle" type="button">Pip-Boy</button>
+</header>
+
+<div id="banner"><div>Backend unreachable — is the dashboard still running in Termux?</div></div>
+
+<section id="system"></section>
+<main id="cards"></main>
+<footer>Pocket NOMAD MVP · localhost only · no auth, like the real thing</footer>
+
+<script>
+'use strict';
+
+var openLogs = {};        // id -> true when the log box is expanded
+var openInstallLogs = {}; // id -> true while install log is expanded
+var openPicker = null;    // { id, selected } while install options are shown
+var lastServices = [];
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function humanBytes(n) {
+  if (!n) return '0 B';
+  var units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  var i = 0;
+  var v = n;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return (i === 0 ? v : v.toFixed(1)) + ' ' + units[i];
+}
+
+function humanUptime(sec) {
+  if (!sec) return '—';
+  var d = Math.floor(sec / 86400);
+  var h = Math.floor((sec % 86400) / 3600);
+  var m = Math.floor((sec % 3600) / 60);
+  var s = sec % 60;
+  if (d) return d + 'd ' + h + 'h';
+  if (h) return h + 'h ' + m + 'm';
+  if (m) return m + 'm ' + s + 's';
+  return s + 's';
+}
+
+function api(path, options) {
+  return fetch(path, options).then(function (res) {
+    return res.json().catch(function () { return {}; }).then(function (body) {
+      if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+      return body;
+    });
+  });
+}
+
+function post(path, bodyObj) {
+  var options = { method: 'POST' };
+  if (bodyObj) {
+    options.headers = { 'Content-Type': 'application/json' };
+    options.body = JSON.stringify(bodyObj);
+  }
+  return api(path, options);
+}
+
+function statusDot(svc) {
+  if (!svc.installed && !svc.installing) return '';
+  if (svc.installing) return 'amber';
+  if (svc.running && svc.healthy) return 'green';
+  if (svc.running) return 'red';
+  return 'amber';
+}
+
+function statusText(svc) {
+  if (svc.installing) return 'installing…';
+  if (!svc.installed) return 'not installed';
+  if (svc.running && svc.healthy) return 'running';
+  if (svc.running) return 'running, not responding yet';
+  return 'stopped';
+}
+
+function pickerHtml(svc) {
+  var isPull = openPicker.kind === 'pull';
+  var options = isPull ? svc.pullOptions : svc.installOptions;
+  var html = '<div class="picker"><h3>' +
+    (isPull ? 'Choose a model to download' : 'Choose what to download') + '</h3>';
+  options.forEach(function (opt) {
+    var selected = openPicker.selected === opt.id;
+    html += '<label class="' + (selected ? 'selected' : '') + '">' +
+      '<input type="radio" name="picker-' + svc.id + '" value="' + esc(opt.id) + '"' +
+      (selected ? ' checked' : '') + ' data-picker-for="' + svc.id + '">' +
+      '<span style="flex:1"><span class="opt-top"><span>' + esc(opt.label) +
+      (opt.isDefault ? ' (recommended)' : '') + '</span>' +
+      '<span class="opt-size">' + esc(opt.size) + '</span></span>' +
+      '<span class="opt-desc">' + esc(opt.description) + '</span></span></label>';
+  });
+  html += '<div class="picker-buttons">' +
+    '<button class="primary" data-action="picker-confirm" data-id="' + svc.id + '">' +
+    (isPull ? 'Download' : 'Install') + '</button>' +
+    '<button data-action="picker-cancel" data-id="' + svc.id + '">Cancel</button>' +
+    '</div></div>';
+  return html;
+}
+
+function cardHtml(svc) {
+  var buttons = '';
+  if (svc.installing) {
+    buttons += '<button disabled><span class="spinner"></span>Installing…</button>';
+    buttons += '<button data-action="toggle-install-log" data-id="' + svc.id + '">Install log</button>';
+  } else if (!svc.installed) {
+    buttons += '<button class="primary" data-action="install" data-id="' + svc.id + '">Install</button>';
+  } else {
+    if (svc.running) {
+      buttons += '<a class="btn primary" href="' + esc(svc.url) + '" target="_blank" rel="noopener">Open</a>';
+      buttons += '<button data-action="stop" data-id="' + svc.id + '">Stop</button>';
+      buttons += '<button data-action="restart" data-id="' + svc.id + '">Restart</button>';
+    } else {
+      buttons += '<button class="primary" data-action="start" data-id="' + svc.id + '">Start</button>';
+    }
+    if (svc.pullOptions && svc.pullOptions.length) {
+      var pulling = svc.pull && svc.pull.running;
+      buttons += '<button data-action="pull" data-id="' + svc.id + '"' +
+        (pulling ? ' disabled' : '') + '>' +
+        (pulling ? '<span class="spinner"></span>Downloading…' : esc(svc.pullLabel || 'Download')) +
+        '</button>';
+    }
+    buttons += '<button data-action="install" data-id="' + svc.id + '">Reinstall</button>';
+  }
+  buttons += '<button data-action="toggle-logs" data-id="' + svc.id + '">Logs</button>';
+
+  var meta = '<span>port ' + svc.port + '</span>' +
+    '<span>' + esc(statusText(svc)) + '</span>' +
+    '<span>data ' + humanBytes(svc.dataBytes) + '</span>';
+  if (svc.running) meta += '<span>up ' + humanUptime(svc.uptimeSec) + '</span>';
+
+  var html = '<article class="card" id="card-' + svc.id + '">' +
+    '<div class="card-top"><div class="dot ' + statusDot(svc) + '"></div>' +
+    '<div><h2>' + esc(svc.name) + '</h2>' +
+    '<div class="tagline">' + esc(svc.tagline) + '</div></div></div>' +
+    '<div class="meta">' + meta + '</div>';
+  if (svc.hint && (svc.installed || svc.installing)) {
+    html += '<div class="hint">' + esc(svc.hint) + '</div>';
+  }
+  if (svc.models && svc.models.length) {
+    html += '<div class="hint">Models on device: ' +
+      svc.models.map(function (m) {
+        return esc(m.name) + ' (' + humanBytes(m.size) + ')';
+      }).join(', ') + '</div>';
+  }
+  if (svc.pull && (svc.pull.running || svc.pull.error)) {
+    html += '<div class="' + (svc.pull.error ? 'error' : 'hint') + '">' +
+      (svc.pull.error
+        ? 'Download failed: ' + esc(svc.pull.error)
+        : 'Downloading ' + esc(svc.pull.model) + ' — ' + esc(svc.pull.status) +
+          (svc.pull.percent ? ' ' + svc.pull.percent + '%' : '')) +
+      '</div>';
+    if (svc.pull.running) {
+      html += '<div class="bar"><div style="width:' + (svc.pull.percent || 0) + '%"></div></div>';
+    }
+  }
+  if (svc.lastError && !svc.installing) {
+    html += '<div class="error">' + esc(svc.lastError) + '</div>';
+  }
+  html += '<div class="buttons">' + buttons + '</div>';
+  if (openPicker && openPicker.id === svc.id) {
+    html += pickerHtml(svc);
+  }
+  html += '<div class="logbox' + (openInstallLogs[svc.id] ? ' open' : '') +
+    '" id="install-log-' + svc.id + '"><pre>…</pre></div>';
+  html += '<div class="logbox' + (openLogs[svc.id] ? ' open' : '') +
+    '" id="logs-' + svc.id + '"><pre>…</pre></div>';
+  html += '</article>';
+  return html;
+}
+
+function renderServices(services) {
+  lastServices = services;
+  document.getElementById('cards').innerHTML = services.map(cardHtml).join('');
+  services.forEach(function (svc) {
+    if (openLogs[svc.id]) refreshLogs(svc.id);
+    if (svc.installing) {
+      openInstallLogs[svc.id] = true;
+      var box = document.getElementById('install-log-' + svc.id);
+      if (box) box.classList.add('open');
+      refreshInstallLog(svc.id);
+    }
+  });
+}
+
+function renderSystem(sys) {
+  var diskUsedPct = sys.diskTotalBytes
+    ? Math.round(100 * (1 - sys.diskFreeBytes / sys.diskTotalBytes)) : 0;
+  var memUsedPct = sys.memTotalBytes
+    ? Math.round(100 * (1 - sys.memFreeBytes / sys.memTotalBytes)) : 0;
+  document.getElementById('system').innerHTML =
+    '<div class="row"><span>Storage: ' + humanBytes(sys.diskFreeBytes) +
+    ' free of ' + humanBytes(sys.diskTotalBytes) + '</span>' +
+    '<span>RAM: ' + humanBytes(sys.memFreeBytes) + ' free of ' +
+    humanBytes(sys.memTotalBytes) + '</span></div>' +
+    '<div class="bar"><div style="width:' + diskUsedPct + '%"></div></div>' +
+    '<div class="row"><span>' + esc(sys.hostname) + ' · ' + esc(sys.arch) +
+    '</span><span>up ' + humanUptime(sys.uptimeSec) + ' · node ' +
+    esc(sys.nodeVersion) + '</span></div>' +
+    '<div class="bar"><div style="width:' + memUsedPct + '%"></div></div>';
+}
+
+function setLogText(elementId, lines) {
+  var box = document.getElementById(elementId);
+  if (!box) return;
+  var pre = box.querySelector('pre');
+  var wasAtBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+  pre.textContent = lines.length ? lines.join('\n') : '(empty)';
+  if (wasAtBottom) pre.scrollTop = pre.scrollHeight;
+}
+
+function refreshLogs(id) {
+  api('/api/services/' + id + '/logs?tail=100')
+    .then(function (r) { setLogText('logs-' + id, r.lines); })
+    .catch(function () { /* banner covers backend loss */ });
+}
+
+function refreshInstallLog(id) {
+  api('/api/services/' + id + '/install-log?tail=100')
+    .then(function (r) { setLogText('install-log-' + id, r.lines); })
+    .catch(function () { /* banner covers backend loss */ });
+}
+
+function poll() {
+  Promise.all([api('/api/services'), api('/api/system')])
+    .then(function (results) {
+      document.getElementById('banner').style.display = 'none';
+      renderServices(results[0]);
+      renderSystem(results[1]);
+    })
+    .catch(function () {
+      document.getElementById('banner').style.display = 'block';
+    });
+}
+
+// While anything is installing, refresh its install log every second.
+setInterval(function () {
+  lastServices.forEach(function (svc) {
+    if (svc.installing) refreshInstallLog(svc.id);
+  });
+}, 1000);
+
+document.getElementById('cards').addEventListener('click', function (event) {
+  var btn = event.target.closest('button[data-action]');
+  if (!btn || btn.disabled) return;
+  var id = btn.getAttribute('data-id');
+  var action = btn.getAttribute('data-action');
+
+  if (action === 'toggle-logs') {
+    openLogs[id] = !openLogs[id];
+    var box = document.getElementById('logs-' + id);
+    if (box) box.classList.toggle('open', !!openLogs[id]);
+    if (openLogs[id]) refreshLogs(id);
+    return;
+  }
+  if (action === 'toggle-install-log') {
+    openInstallLogs[id] = !openInstallLogs[id];
+    var ibox = document.getElementById('install-log-' + id);
+    if (ibox) ibox.classList.toggle('open', !!openInstallLogs[id]);
+    if (openInstallLogs[id]) refreshInstallLog(id);
+    return;
+  }
+  if (action === 'picker-cancel') {
+    openPicker = null;
+    renderServices(lastServices);
+    return;
+  }
+  if (action === 'install' || action === 'pull') {
+    var svc = lastServices.filter(function (s) { return s.id === id; })[0];
+    var opts = svc && (action === 'pull' ? svc.pullOptions : svc.installOptions);
+    if (opts && opts.length) {
+      var chosen = (action === 'install' && svc.installOption)
+        || (opts.filter(function (o) { return o.isDefault; })[0] || opts[0]).id;
+      openPicker = { id: id, selected: chosen, kind: action };
+      renderServices(lastServices);
+      return;
+    }
+  }
+
+  btn.disabled = true;
+  var request;
+  if (action === 'picker-confirm') {
+    var selected = openPicker ? openPicker.selected : null;
+    var kind = openPicker ? openPicker.kind : 'install';
+    openPicker = null;
+    request = post('/api/services/' + id + '/' + kind, { option: selected });
+  } else {
+    request = post('/api/services/' + id + '/' + action);
+  }
+  request
+    .then(function () { poll(); })
+    .catch(function (err) {
+      btn.disabled = false;
+      alert(err.message);
+      poll();
+    });
+});
+
+document.getElementById('cards').addEventListener('change', function (event) {
+  var radio = event.target.closest('input[data-picker-for]');
+  if (!radio || !openPicker) return;
+  openPicker.selected = radio.value;
+  renderServices(lastServices);
+});
+
+// Theme toggle (dark default, Pip-Boy phosphor green), persisted.
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  document.getElementById('themeToggle').textContent =
+    theme === 'pipboy' ? 'Dark' : 'Pip-Boy';
+  try { localStorage.setItem('pocket-nomad-theme', theme); } catch (e) { /* private mode */ }
+}
+var savedTheme = 'dark';
+try { savedTheme = localStorage.getItem('pocket-nomad-theme') || 'dark'; } catch (e) { /* ignore */ }
+applyTheme(savedTheme === 'pipboy' ? 'pipboy' : 'dark');
+document.getElementById('themeToggle').addEventListener('click', function () {
+  var current = document.documentElement.getAttribute('data-theme');
+  applyTheme(current === 'pipboy' ? 'dark' : 'pipboy');
+});
+
+poll();
+setInterval(poll, 3000);
+</script>
+</body>
+</html>

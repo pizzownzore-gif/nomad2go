@@ -18,7 +18,7 @@ echo
 
 echo "[1/6] Updating Termux packages…"
 pkg update -y >/dev/null 2>&1 || true
-pkg install -y proot-distro curl termux-api >/dev/null
+pkg install -y proot-distro curl termux-api unzip >/dev/null
 
 echo "[2/6] Installing Debian (first time takes a few minutes)…"
 if proot-distro list 2>/dev/null | grep -qi "debian.*installed"; then
@@ -29,9 +29,12 @@ fi
 
 echo "[3/6] Downloading Pocket NOMAD backend…"
 cd ~
-curl -fsSL -o pocket-nomad.tar.gz "$REPO/pocket-nomad.tar.gz"
-rm -rf ~/pocket-nomad
-tar -xzf pocket-nomad.tar.gz
+curl -fsSL -o pocket-nomad-repo.zip \
+  https://github.com/pizzownzore-gif/pocket-nomad/archive/refs/heads/main.zip
+rm -rf ~/pocket-nomad-main ~/pocket-nomad
+unzip -q pocket-nomad-repo.zip
+mv ~/pocket-nomad-main/backend ~/pocket-nomad
+rm -rf ~/pocket-nomad-main pocket-nomad-repo.zip
 
 echo "[4/6] Setting up Debian + dashboard…"
 cd ~/pocket-nomad
