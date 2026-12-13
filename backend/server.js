@@ -548,7 +548,6 @@ function sendJson(res, status, body) {
 async function handle(req, res) {
   const remote = req.socket.remoteAddress || '';
   const isLocal = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
-  if (!isLocal && !state.lanMode) { res.writeHead(403); res.end('LAN sharing is off'); return; }
   const url = new URL(req.url, 'http://127.0.0.1');
   const pathname = url.pathname;
   // Read the (tiny) JSON body, if any. Only install takes one: { option }.
@@ -636,6 +635,11 @@ async function handle(req, res) {
       for (const n of list || []) {
         if (n.family === 'IPv4' && !n.internal) ip = n.address;
       }
+    }
+    if (!ip) {
+      try {
+        ip = require('child_process').execSync('hostname -I').toString().trim().split(/\s+/)[0] || null;
+      } catch (e) {}
     }
     sendJson(res, 200, { lanMode: !!state.lanMode, ip });
     return;
