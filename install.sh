@@ -8,7 +8,7 @@
 set -e
 
 REPO="https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main"
-APK="pocket-nomad-frontend-1.4.apk"
+APK="pocket-nomad-frontend-1.5.apk"
 
 echo "==============================================="
 echo "  Pocket NOMAD installer"
