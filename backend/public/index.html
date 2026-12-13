@@ -210,6 +210,7 @@
 
 var openLogs = {};        // id -> true when the log box is expanded
 var openInstallLogs = {}; // id -> true while install log is expanded
+var logCache = {};        // elementId -> last log text (survives re-render)
 var openPicker = null;    // { id, selected } while install options are shown
 var lastServices = [];
 
@@ -378,16 +379,20 @@ function cardHtml(svc) {
     html += pickerHtml(svc);
   }
   html += '<div class="logbox' + (openInstallLogs[svc.id] ? ' open' : '') +
-    '" id="install-log-' + svc.id + '"><pre>…</pre></div>';
+    '" id="install-log-' + svc.id + '"><pre>' +
+    esc(logCache['install-log-' + svc.id] || '…') + '</pre></div>';
   html += '<div class="logbox' + (openLogs[svc.id] ? ' open' : '') +
-    '" id="logs-' + svc.id + '"><pre>…</pre></div>';
+    '" id="logs-' + svc.id + '"><pre>' +
+    esc(logCache['logs-' + svc.id] || '…') + '</pre></div>';
   html += '</article>';
   return html;
 }
 
 function renderServices(services) {
   lastServices = services;
+  var scrollY = window.scrollY;
   document.getElementById('cards').innerHTML = services.map(cardHtml).join('');
+  window.scrollTo(0, scrollY);
   services.forEach(function (svc) {
     if (openLogs[svc.id]) refreshLogs(svc.id);
     if (openInstallLogs[svc.id] && !svc.installing) refreshInstallLog(svc.id);
@@ -423,6 +428,7 @@ function setLogText(elementId, lines) {
   var pre = box.querySelector('pre');
   var wasAtBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
   pre.textContent = lines.length ? lines.join('\n') : '(empty)';
+  logCache[elementId] = pre.textContent;
   if (wasAtBottom) pre.scrollTop = pre.scrollHeight;
 }
 
