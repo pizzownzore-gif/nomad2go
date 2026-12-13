@@ -75,10 +75,16 @@ read -r answer </dev/tty || answer=""
 case "$answer" in
   y|Y|yes|YES)
     echo "Downloading app…"
-    curl -fsSL -o ~/"$APK" "$REPO/$APK"
+    # Android's installer can't read APKs from Termux's private folder
+    # (parse error), so put it in shared Downloads and open it there.
+    if [ ! -d ~/storage/downloads ]; then
+      echo "Android will ask for storage permission — tap Allow."
+      termux-setup-storage
+      sleep 3
+    fi
+    curl -fsSL -o ~/storage/downloads/"$APK" "$REPO/$APK"
     echo "Opening installer — tap Install when Android asks."
-    termux-open --view ~/"$APK" || am start -a android.intent.action.VIEW \
-      -d "file://$HOME/$APK" -t application/vnd.android.package-archive
+    termux-open ~/storage/downloads/"$APK"
     ;;
   *)
     echo "Skipped. You can install it later from:"
