@@ -83,8 +83,14 @@ case "$answer" in
       sleep 3
     fi
     curl -fsSL -o ~/storage/downloads/"$APK" "$REPO/$APK"
-    echo "Opening installer — tap Install when Android asks."
-    termux-open ~/storage/downloads/"$APK"
+    echo
+    echo "Almost done — one tap left:"
+    echo "  In the Downloads screen that opens, tap"
+    echo "  $APK, then tap Install."
+    echo
+    sleep 2
+    am start -a android.intent.action.VIEW_DOWNLOADS >/dev/null 2>&1 || \
+      echo "Open your Downloads folder and tap $APK to install."
     ;;
   *)
     echo "Skipped. You can install it later from:"
