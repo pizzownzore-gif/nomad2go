@@ -47,7 +47,7 @@
    "OLLAMA_ORIGINS": "*"
   },
   "healthPath": "/api/version",
-  "hint": "Download a model below, then use the AI Chat card to talk to it.",
+  "hint": "Chat client: install the Ollama app by JHubi1 (button below), then point it at http://127.0.0.1:11434. Download a model here first.",
   "id": "ollama",
   "name": "Ollama AI",
   "port": 11434,
@@ -75,7 +75,11 @@
   ],
   "recipe": "recipes/install-ollama.sh",
   "startCommand": "ollama serve",
-  "tagline": "Local AI models \u2014 chat & API, no cloud"
+  "tagline": "Local AI models \u2014 chat & API, no cloud",
+  "externalLink": {
+   "label": "Get Ollama app (by JHubi1)",
+   "url": "https://github.com/JHubi1/ollama-app/releases/download/1.2.0/ollama-android-v1.2.0.apk"
+  }
  },
  {
   "env": {
@@ -101,17 +105,6 @@
   "recipe": "recipes/install-cyberchef.sh",
   "startCommand": "python3 -m http.server {port} --bind 127.0.0.1 --directory {appDir}",
   "tagline": "The Cyber Swiss Army Knife \u2014 encoding & data tools"
- },
- {
-  "id": "chat",
-  "name": "AI Chat",
-  "tagline": "Chat with your Ollama models, fully offline",
-  "port": 8087,
-  "healthPath": "/",
-  "recipe": "recipes/install-chat.sh",
-  "startCommand": "python3 {appDir}/server.py {port}",
-  "env": {},
-  "hint": "Needs Ollama started with a model downloaded. Pick the model at the top of the chat page."
  },
  {
   "id": "maps",

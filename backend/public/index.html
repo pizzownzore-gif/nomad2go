@@ -336,6 +336,10 @@ function cardHtml(svc) {
     }
     buttons += '<button data-action="install" data-id="' + svc.id + '">Reinstall</button>';
   }
+  if (svc.externalLink) {
+    buttons += '<a class="btn" href="' + esc(svc.externalLink.url) +
+      '" target="_blank" rel="noopener">' + esc(svc.externalLink.label) + '</a>';
+  }
   buttons += '<button data-action="toggle-logs" data-id="' + svc.id + '">Logs</button>';
   if (svc.lastError && !svc.installing) {
     buttons += '<button data-action="toggle-install-log" data-id="' + svc.id + '">Install log</button>';

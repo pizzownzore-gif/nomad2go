@@ -499,6 +499,7 @@ async function serviceStatus(svc) {
       isDefault: !!o.default,
     })),
     pullLabel: svc.pullLabel || null,
+    externalLink: svc.externalLink || null,
     pullOptions: (svc.pullOptions || []).map((o) => ({
       id: o.id,
       label: o.label,
