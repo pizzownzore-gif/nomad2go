@@ -8,7 +8,7 @@
    {
     "description": "Simple English Wikipedia, article introductions only. Smallest download; title search only, no full-text search.",
     "env": {
-     "KIWIX_ZIM_NAME": "wikipedia_en-simple_all_mini"
+     "KIWIX_ZIM_NAMES": "wikipedia_en-simple_all_mini"
     },
     "id": "light",
     "label": "Light",
@@ -18,7 +18,7 @@
     "default": true,
     "description": "Simple English Wikipedia, full articles, no pictures. Full-text search works. Best balance for a phone.",
     "env": {
-     "KIWIX_ZIM_NAME": "wikipedia_en-simple_all_nopic"
+     "KIWIX_ZIM_NAMES": "wikipedia_en-simple_all_nopic"
     },
     "id": "standard",
     "label": "Standard",
@@ -27,11 +27,38 @@
    {
     "description": "All of English Wikipedia, full articles, no pictures. Very large download \u2014 Wi-Fi, storage, and patience required.",
     "env": {
-     "KIWIX_ZIM_NAME": "wikipedia_en_all_nopic"
+     "KIWIX_ZIM_NAMES": "wikipedia_en_all_nopic"
     },
     "id": "full",
     "label": "Full",
     "size": "~49 GB"
+   },
+   {
+    "id": "survival-light",
+    "label": "Survival pack \u2014 Light",
+    "size": "~0.9 GB",
+    "description": "Post-disaster library, water treatment, medical library, food for preppers, knots. Curated guides, works offline.",
+    "env": {
+     "KIWIX_ZIM_NAMES": "zimgit-post-disaster_en zimgit-water_en zimgit-medicine_en zimgit-food-preparation_en zimgit-knots_en"
+    }
+   },
+   {
+    "id": "survival-standard",
+    "label": "Survival pack \u2014 Standard",
+    "size": "~2.5 GB",
+    "description": "Light pack + Appropedia (solar, power, water filtration, stoves) + WikiMed medical encyclopedia.",
+    "env": {
+     "KIWIX_ZIM_NAMES": "zimgit-post-disaster_en zimgit-water_en zimgit-medicine_en zimgit-food-preparation_en zimgit-knots_en appropedia_en_all wikipedia_en_medicine"
+    }
+   },
+   {
+    "id": "survival-full",
+    "label": "Survival pack \u2014 Full",
+    "size": "~6.1 GB",
+    "description": "Standard pack + iFixit repair guides. The whole workbench.",
+    "env": {
+     "KIWIX_ZIM_NAMES": "zimgit-post-disaster_en zimgit-water_en zimgit-medicine_en zimgit-food-preparation_en zimgit-knots_en appropedia_en_all wikipedia_en_medicine ifixit_en_all"
+    }
    }
   ],
   "name": "Kiwix Library",
