@@ -73,38 +73,19 @@ async function send() {
   addMsg('user', text);
   history.push({ role: 'user', content: text });
   var bubble = addMsg('ai', 'thinking… (first reply loads the model, can take a minute)');
-  var full = '';
   try {
     var resp = await fetch(OLLAMA + '/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: modelSel.value, messages: history, stream: true })
+      body: JSON.stringify({ model: modelSel.value, messages: history, stream: false })
     });
-    if (!resp.ok) {
-      var errText = await resp.text();
-      throw new Error('Ollama said ' + resp.status + ': ' + errText.slice(0, 200));
+    var data = await resp.json();
+    if (!resp.ok || data.error) {
+      throw new Error(data.error || ('Ollama said ' + resp.status));
     }
-    var reader = resp.body.getReader();
-    var decoder = new TextDecoder();
-    var buf = '';
-    while (true) {
-      var chunk = await reader.read();
-      if (chunk.done) break;
-      buf += decoder.decode(chunk.value, { stream: true });
-      var lines = buf.split('\n');
-      buf = lines.pop();
-      for (var i = 0; i < lines.length; i++) {
-        if (!lines[i].trim()) continue;
-        var obj = JSON.parse(lines[i]);
-        if (obj.error) throw new Error(obj.error);
-        if (obj.message && obj.message.content) {
-          full += obj.message.content;
-          bubble.textContent = full;
-          log.scrollTop = log.scrollHeight;
-        }
-      }
-    }
-    if (!full) bubble.textContent = '(empty reply from model)';
+    var full = (data.message && data.message.content) || '';
+    bubble.textContent = full || '(empty reply from model)';
+    log.scrollTop = log.scrollHeight;
     history.push({ role: 'assistant', content: full });
   } catch (e) {
     bubble.className = 'msg err';
