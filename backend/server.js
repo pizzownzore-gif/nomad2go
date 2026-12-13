@@ -490,6 +490,7 @@ async function serviceStatus(svc) {
     hint: svc.hint || '',
     lastError: st.lastError || null,
     installOption: st.installOption || null,
+    pickerStyle: svc.pickerStyle || null,
     installOptions: (svc.installOptions || []).map((o) => ({
       id: o.id,
       label: o.label,

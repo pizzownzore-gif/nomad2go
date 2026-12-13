@@ -136,6 +136,8 @@
   .picker .opt-size { color: var(--muted); font-weight: 400; white-space: nowrap; }
   .picker .opt-desc { color: var(--muted); font-size: 13px; margin-top: 2px; }
   .picker .picker-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .picker-select { width: 100%; padding: 12px; font-size: 16px; border-radius: 10px;
+    border: 1px solid var(--card-edge); background: var(--bg, transparent); color: inherit; }
   .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   button, a.btn {
     background: var(--btn);
@@ -277,6 +279,19 @@ function pickerHtml(svc) {
   var options = isPull ? svc.pullOptions : svc.installOptions;
   var html = '<div class="picker"><h3>' +
     (isPull ? 'Choose a model to download' : 'Choose what to download') + '</h3>';
+  if (svc.pickerStyle === 'dropdown') {
+    html += '<select class="picker-select" data-picker-for="' + svc.id + '">';
+    options.forEach(function (opt) {
+      html += '<option value="' + esc(opt.id) + '"' +
+        (openPicker.selected === opt.id ? ' selected' : '') + '>' +
+        esc(opt.label) + (opt.size ? ' — ' + esc(opt.size) : '') + '</option>';
+    });
+    html += '</select>';
+    var cur = options.filter(function (o) { return o.id === openPicker.selected; })[0];
+    if (cur && cur.description) {
+      html += '<p class="opt-desc" style="margin:8px 2px 0">' + esc(cur.description) + '</p>';
+    }
+  } else {
   options.forEach(function (opt) {
     var selected = openPicker.selected === opt.id;
     html += '<label class="' + (selected ? 'selected' : '') + '">' +
@@ -287,6 +302,7 @@ function pickerHtml(svc) {
       '<span class="opt-size">' + esc(opt.size) + '</span></span>' +
       '<span class="opt-desc">' + esc(opt.description) + '</span></span></label>';
   });
+  }
   html += '<div class="picker-buttons">' +
     '<button class="primary" data-action="picker-confirm" data-id="' + svc.id + '">' +
     (isPull ? 'Download' : 'Install') + '</button>' +
@@ -494,7 +510,7 @@ document.getElementById('cards').addEventListener('click', function (event) {
 });
 
 document.getElementById('cards').addEventListener('change', function (event) {
-  var radio = event.target.closest('input[data-picker-for]');
+  var radio = event.target.closest('input[data-picker-for], select[data-picker-for]');
   if (!radio || !openPicker) return;
   openPicker.selected = radio.value;
   renderServices(lastServices);

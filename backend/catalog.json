@@ -1,192 +1,703 @@
 [
-  {
-    "env": {},
-    "healthPath": "/",
-    "hint": "Add .zim files to data/kiwix, then restart.",
-    "id": "kiwix",
-    "installOptions": [
-      {
-        "description": "Simple English Wikipedia, article introductions only. Smallest download; title search only, no full-text search.",
-        "env": {
-          "KIWIX_ZIM_NAME": "wikipedia_en-simple_all_mini"
-        },
-        "id": "light",
-        "label": "Light",
-        "size": "~0.5 GB"
-      },
-      {
-        "default": true,
-        "description": "Simple English Wikipedia, full articles, no pictures. Full-text search works. Best balance for a phone.",
-        "env": {
-          "KIWIX_ZIM_NAME": "wikipedia_en-simple_all_nopic"
-        },
-        "id": "standard",
-        "label": "Standard",
-        "size": "~1 GB"
-      },
-      {
-        "description": "All of English Wikipedia, full articles, no pictures. Very large download \u2014 Wi-Fi, storage, and patience required.",
-        "env": {
-          "KIWIX_ZIM_NAME": "wikipedia_en_all_nopic"
-        },
-        "id": "full",
-        "label": "Full",
-        "size": "~49 GB"
-      }
-    ],
-    "name": "Kiwix Library",
-    "port": 8081,
-    "recipe": "recipes/install-kiwix.sh",
-    "startCommand": "{appDir}/kiwix-serve --port {port} --address 127.0.0.1 {dataDir}/*.zim",
-    "tagline": "Offline Wikipedia & reference library (ZIM files)"
-  },
-  {
+ {
+  "env": {},
+  "healthPath": "/",
+  "hint": "Add .zim files to data/kiwix, then restart.",
+  "id": "kiwix",
+  "installOptions": [
+   {
+    "description": "Simple English Wikipedia, article introductions only. Smallest download; title search only, no full-text search.",
     "env": {
-      "OLLAMA_HOST": "127.0.0.1:11434",
-      "OLLAMA_MODELS": "{dataDir}/models",
-      "OLLAMA_ORIGINS": "*"
+     "KIWIX_ZIM_NAME": "wikipedia_en-simple_all_mini"
     },
-    "healthPath": "/api/version",
-    "hint": "Download a model below, then use the AI Chat card to talk to it.",
-    "id": "ollama",
-    "name": "Ollama AI",
-    "port": 11434,
-    "pullLabel": "Download model",
-    "pullOptions": [
-      {
-        "description": "Fastest, runs on almost any phone. Good for simple questions and summaries.",
-        "id": "llama3.2:1b",
-        "label": "Light \u2014 Llama 3.2 1B",
-        "size": "~1.3 GB"
-      },
-      {
-        "default": true,
-        "description": "Best balance of smarts and speed on a phone. Start here.",
-        "id": "llama3.2:3b",
-        "label": "Standard \u2014 Llama 3.2 3B",
-        "size": "~2.0 GB"
-      },
-      {
-        "description": "Noticeably smarter, slower. Wants a phone with plenty of RAM.",
-        "id": "llama3.1:8b",
-        "label": "Large \u2014 Llama 3.1 8B",
-        "size": "~4.9 GB"
-      }
-    ],
-    "recipe": "recipes/install-ollama.sh",
-    "startCommand": "ollama serve",
-    "tagline": "Local AI models \u2014 chat & API, no cloud"
-  },
-  {
+    "id": "light",
+    "label": "Light",
+    "size": "~0.5 GB"
+   },
+   {
+    "default": true,
+    "description": "Simple English Wikipedia, full articles, no pictures. Full-text search works. Best balance for a phone.",
     "env": {
-      "FLATNOTES_AUTH_TYPE": "none",
-      "FLATNOTES_PATH": "{dataDir}"
+     "KIWIX_ZIM_NAME": "wikipedia_en-simple_all_nopic"
     },
-    "healthPath": "/",
-    "hint": "Notes are plain .md files in data/flatnotes.",
-    "id": "flatnotes",
-    "name": "flatnotes",
-    "port": 8082,
-    "recipe": "recipes/install-flatnotes.sh",
-    "startCommand": "{appDir}/.venv/bin/python -m uvicorn main:app --app-dir {appDir}/server --host 127.0.0.1 --port {port}",
-    "tagline": "Markdown notes in a flat folder, no database"
+    "id": "standard",
+    "label": "Standard",
+    "size": "~1 GB"
+   },
+   {
+    "description": "All of English Wikipedia, full articles, no pictures. Very large download \u2014 Wi-Fi, storage, and patience required.",
+    "env": {
+     "KIWIX_ZIM_NAME": "wikipedia_en_all_nopic"
+    },
+    "id": "full",
+    "label": "Full",
+    "size": "~49 GB"
+   }
+  ],
+  "name": "Kiwix Library",
+  "port": 8081,
+  "recipe": "recipes/install-kiwix.sh",
+  "startCommand": "{appDir}/kiwix-serve --port {port} --address 127.0.0.1 {dataDir}/*.zim",
+  "tagline": "Offline Wikipedia & reference library (ZIM files)"
+ },
+ {
+  "env": {
+   "OLLAMA_HOST": "127.0.0.1:11434",
+   "OLLAMA_MODELS": "{dataDir}/models",
+   "OLLAMA_ORIGINS": "*"
   },
-  {
-    "env": {},
-    "healthPath": "/",
-    "hint": "Runs fully offline in your browser once loaded.",
-    "id": "cyberchef",
-    "name": "CyberChef",
-    "port": 8083,
-    "recipe": "recipes/install-cyberchef.sh",
-    "startCommand": "python3 -m http.server {port} --bind 127.0.0.1 --directory {appDir}",
-    "tagline": "The Cyber Swiss Army Knife \u2014 encoding & data tools"
+  "healthPath": "/api/version",
+  "hint": "Download a model below, then use the AI Chat card to talk to it.",
+  "id": "ollama",
+  "name": "Ollama AI",
+  "port": 11434,
+  "pullLabel": "Download model",
+  "pullOptions": [
+   {
+    "description": "Fastest, runs on almost any phone. Good for simple questions and summaries.",
+    "id": "llama3.2:1b",
+    "label": "Light \u2014 Llama 3.2 1B",
+    "size": "~1.3 GB"
+   },
+   {
+    "default": true,
+    "description": "Best balance of smarts and speed on a phone. Start here.",
+    "id": "llama3.2:3b",
+    "label": "Standard \u2014 Llama 3.2 3B",
+    "size": "~2.0 GB"
+   },
+   {
+    "description": "Noticeably smarter, slower. Wants a phone with plenty of RAM.",
+    "id": "llama3.1:8b",
+    "label": "Large \u2014 Llama 3.1 8B",
+    "size": "~4.9 GB"
+   }
+  ],
+  "recipe": "recipes/install-ollama.sh",
+  "startCommand": "ollama serve",
+  "tagline": "Local AI models \u2014 chat & API, no cloud"
+ },
+ {
+  "env": {
+   "FLATNOTES_AUTH_TYPE": "none",
+   "FLATNOTES_PATH": "{dataDir}"
   },
-  {
-    "id": "chat",
-    "name": "AI Chat",
-    "tagline": "Chat with your Ollama models, fully offline",
-    "port": 8087,
-    "healthPath": "/",
-    "recipe": "recipes/install-chat.sh",
-    "startCommand": "python3 {appDir}/server.py {port}",
-    "env": {},
-    "hint": "Needs Ollama started with a model downloaded. Pick the model at the top of the chat page."
-  },
-  {
-    "id": "maps",
-    "name": "Offline Maps",
-    "tagline": "Downloadable regional maps \u2014 no signal needed",
-    "port": 8085,
-    "healthPath": "/",
-    "recipe": "recipes/install-maps.sh",
-    "startCommand": "python3 {appDir}/server.py {port} {appDir} {dataDir}",
-    "env": {},
-    "hint": "Pick a region at install; reinstall to change region. Map data \u00a9 OpenStreetMap contributors, via Protomaps.",
-    "installOptions": [
-      {
-        "id": "georgia",
-        "label": "Georgia",
-        "size": "few hundred MB",
-        "description": "Whole state, street-level detail (zoom 15).",
-        "default": true,
-        "env": {
-          "MAP_BBOX": "-85.61,30.36,-80.84,35.00",
-          "MAP_MAXZOOM": "15"
-        }
-      },
-      {
-        "id": "southeast",
-        "label": "Southeast US",
-        "size": "~1 GB",
-        "description": "GA, FL, AL, SC, NC, TN \u2014 town-level detail (zoom 13).",
-        "env": {
-          "MAP_BBOX": "-91.20,24.40,-75.40,36.60",
-          "MAP_MAXZOOM": "13"
-        }
-      },
-      {
-        "id": "usa",
-        "label": "Whole USA",
-        "size": "~1-2 GB",
-        "description": "Continental US, highway/town detail (zoom 11).",
-        "env": {
-          "MAP_BBOX": "-125.00,24.00,-66.00,50.00",
-          "MAP_MAXZOOM": "11"
-        }
-      }
-    ]
-  },
-  {
-    "id": "drugref",
-    "name": "Drug Reference",
-    "tagline": "Offline FDA drug labels \u2014 search by drug name or symptom",
-    "port": 8086,
-    "healthPath": "/",
-    "recipe": "recipes/install-drugref.sh",
-    "startCommand": "python3 {appDir}/app.py {port} {dataDir}",
-    "env": {},
-    "hint": "Informational only, not medical advice. Data: openFDA (CC0). First install downloads ~1.9 GB on Wi-Fi.",
-    "installOptions": [
-      {
-        "id": "otc",
-        "label": "Over-the-counter only",
-        "size": "~1.9 GB download",
-        "description": "OTC labels \u2014 the ones you can actually buy and use without a prescription. Best for collapse/self-care use.",
-        "default": true,
-        "env": {
-          "DRUG_SCOPE": "otc"
-        }
-      },
-      {
-        "id": "all",
-        "label": "Everything (Rx + OTC)",
-        "size": "~1.9 GB download, bigger database",
-        "description": "All ~265,000 FDA labels including prescription drugs.",
-        "env": {
-          "DRUG_SCOPE": "all"
-        }
-      }
-    ]
-  }
+  "healthPath": "/",
+  "hint": "Notes are plain .md files in data/flatnotes.",
+  "id": "flatnotes",
+  "name": "flatnotes",
+  "port": 8082,
+  "recipe": "recipes/install-flatnotes.sh",
+  "startCommand": "{appDir}/.venv/bin/python -m uvicorn main:app --app-dir {appDir}/server --host 127.0.0.1 --port {port}",
+  "tagline": "Markdown notes in a flat folder, no database"
+ },
+ {
+  "env": {},
+  "healthPath": "/",
+  "hint": "Runs fully offline in your browser once loaded.",
+  "id": "cyberchef",
+  "name": "CyberChef",
+  "port": 8083,
+  "recipe": "recipes/install-cyberchef.sh",
+  "startCommand": "python3 -m http.server {port} --bind 127.0.0.1 --directory {appDir}",
+  "tagline": "The Cyber Swiss Army Knife \u2014 encoding & data tools"
+ },
+ {
+  "id": "chat",
+  "name": "AI Chat",
+  "tagline": "Chat with your Ollama models, fully offline",
+  "port": 8087,
+  "healthPath": "/",
+  "recipe": "recipes/install-chat.sh",
+  "startCommand": "python3 {appDir}/server.py {port}",
+  "env": {},
+  "hint": "Needs Ollama started with a model downloaded. Pick the model at the top of the chat page."
+ },
+ {
+  "id": "maps",
+  "name": "Offline Maps",
+  "tagline": "Downloadable regional maps \u2014 no signal needed",
+  "port": 8085,
+  "healthPath": "/",
+  "recipe": "recipes/install-maps.sh",
+  "startCommand": "python3 {appDir}/server.py {port} {appDir} {dataDir}",
+  "env": {},
+  "hint": "Pick your state at install; reinstall to change region. Map data \u00a9 OpenStreetMap contributors, via Protomaps.",
+  "installOptions": [
+   {
+    "id": "alabama",
+    "label": "Alabama",
+    "size": "varies",
+    "description": "Alabama, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-88.47,30.14,-84.89,35.01",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "alaska",
+    "label": "Alaska",
+    "size": "varies",
+    "description": "Alaska, street-level detail (zoom 13). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-168.0,51.0,-129.98,71.39",
+     "MAP_MAXZOOM": "13"
+    }
+   },
+   {
+    "id": "arizona",
+    "label": "Arizona",
+    "size": "varies",
+    "description": "Arizona, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-114.82,31.33,-109.05,37.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "arkansas",
+    "label": "Arkansas",
+    "size": "varies",
+    "description": "Arkansas, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-94.62,33.0,-90.08,36.5",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "california",
+    "label": "California",
+    "size": "varies",
+    "description": "California, street-level detail (zoom 13). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-124.41,32.53,-114.13,42.01",
+     "MAP_MAXZOOM": "13"
+    }
+   },
+   {
+    "id": "colorado",
+    "label": "Colorado",
+    "size": "varies",
+    "description": "Colorado, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-109.06,36.99,-102.04,41.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "connecticut",
+    "label": "Connecticut",
+    "size": "varies",
+    "description": "Connecticut, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-73.73,40.95,-71.79,42.05",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "delaware",
+    "label": "Delaware",
+    "size": "varies",
+    "description": "Delaware, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-75.79,38.45,-75.05,39.84",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "dc",
+    "label": "District of Columbia",
+    "size": "varies",
+    "description": "District of Columbia, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-77.12,38.79,-76.91,38.99",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "florida",
+    "label": "Florida",
+    "size": "varies",
+    "description": "Florida, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-87.63,24.4,-80.03,31.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "georgia",
+    "label": "Georgia",
+    "size": "varies",
+    "description": "Georgia, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-85.61,30.36,-80.84,35.0",
+     "MAP_MAXZOOM": "15"
+    },
+    "default": true
+   },
+   {
+    "id": "hawaii",
+    "label": "Hawaii",
+    "size": "varies",
+    "description": "Hawaii, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-161.0,18.9,-154.8,22.24",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "idaho",
+    "label": "Idaho",
+    "size": "varies",
+    "description": "Idaho, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-117.24,41.99,-111.04,49.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "illinois",
+    "label": "Illinois",
+    "size": "varies",
+    "description": "Illinois, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-91.51,36.97,-87.53,42.51",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "indiana",
+    "label": "Indiana",
+    "size": "varies",
+    "description": "Indiana, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-88.1,37.77,-84.79,41.76",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "iowa",
+    "label": "Iowa",
+    "size": "varies",
+    "description": "Iowa, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-96.64,40.38,-91.2,43.5",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "kansas",
+    "label": "Kansas",
+    "size": "varies",
+    "description": "Kansas, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-102.05,36.99,-94.59,40.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "kentucky",
+    "label": "Kentucky",
+    "size": "varies",
+    "description": "Kentucky, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-89.57,36.5,-82.64,39.15",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "louisiana",
+    "label": "Louisiana",
+    "size": "varies",
+    "description": "Louisiana, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-94.04,28.93,-89.0,33.02",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "maine",
+    "label": "Maine",
+    "size": "varies",
+    "description": "Maine, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-71.08,43.06,-66.95,47.46",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "maryland",
+    "label": "Maryland",
+    "size": "varies",
+    "description": "Maryland, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-79.49,37.91,-75.05,39.72",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "massachusetts",
+    "label": "Massachusetts",
+    "size": "varies",
+    "description": "Massachusetts, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-73.51,41.24,-69.93,42.73",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "michigan",
+    "label": "Michigan",
+    "size": "varies",
+    "description": "Michigan, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-90.42,41.7,-82.12,48.31",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "minnesota",
+    "label": "Minnesota",
+    "size": "varies",
+    "description": "Minnesota, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-97.24,43.5,-89.49,49.38",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "mississippi",
+    "label": "Mississippi",
+    "size": "varies",
+    "description": "Mississippi, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-91.66,30.17,-88.1,35.01",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "missouri",
+    "label": "Missouri",
+    "size": "varies",
+    "description": "Missouri, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-95.77,35.99,-89.1,40.58",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "montana",
+    "label": "Montana",
+    "size": "varies",
+    "description": "Montana, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-116.05,44.36,-104.04,49.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "nebraska",
+    "label": "Nebraska",
+    "size": "varies",
+    "description": "Nebraska, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-104.05,39.99,-95.31,43.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "nevada",
+    "label": "Nevada",
+    "size": "varies",
+    "description": "Nevada, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-120.01,35.0,-114.04,42.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "new-hampshire",
+    "label": "New Hampshire",
+    "size": "varies",
+    "description": "New Hampshire, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-72.56,42.7,-70.7,45.31",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "new-jersey",
+    "label": "New Jersey",
+    "size": "varies",
+    "description": "New Jersey, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-75.56,38.93,-73.89,41.36",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "new-mexico",
+    "label": "New Mexico",
+    "size": "varies",
+    "description": "New Mexico, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-109.05,31.33,-103.0,37.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "new-york",
+    "label": "New York",
+    "size": "varies",
+    "description": "New York, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-79.76,40.5,-71.86,45.02",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "north-carolina",
+    "label": "North Carolina",
+    "size": "varies",
+    "description": "North Carolina, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-84.32,33.84,-75.46,36.59",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "north-dakota",
+    "label": "North Dakota",
+    "size": "varies",
+    "description": "North Dakota, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-104.05,45.94,-97.09,49.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "ohio",
+    "label": "Ohio",
+    "size": "varies",
+    "description": "Ohio, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-84.82,38.4,-80.52,42.33",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "oklahoma",
+    "label": "Oklahoma",
+    "size": "varies",
+    "description": "Oklahoma, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-103.0,33.62,-94.43,37.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "oregon",
+    "label": "Oregon",
+    "size": "varies",
+    "description": "Oregon, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-124.57,41.99,-116.46,46.29",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "pennsylvania",
+    "label": "Pennsylvania",
+    "size": "varies",
+    "description": "Pennsylvania, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-80.52,39.72,-74.69,42.27",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "puerto-rico",
+    "label": "Puerto Rico",
+    "size": "varies",
+    "description": "Puerto Rico, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-67.95,17.88,-65.59,18.52",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "rhode-island",
+    "label": "Rhode Island",
+    "size": "varies",
+    "description": "Rhode Island, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-71.86,41.32,-71.12,42.02",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "south-carolina",
+    "label": "South Carolina",
+    "size": "varies",
+    "description": "South Carolina, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-83.35,32.03,-78.54,35.22",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "south-dakota",
+    "label": "South Dakota",
+    "size": "varies",
+    "description": "South Dakota, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-104.06,42.48,-96.44,45.94",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "tennessee",
+    "label": "Tennessee",
+    "size": "varies",
+    "description": "Tennessee, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-90.31,34.98,-81.65,36.68",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "texas",
+    "label": "Texas",
+    "size": "varies",
+    "description": "Texas, street-level detail (zoom 13). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-106.65,25.84,-93.51,36.5",
+     "MAP_MAXZOOM": "13"
+    }
+   },
+   {
+    "id": "utah",
+    "label": "Utah",
+    "size": "varies",
+    "description": "Utah, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-114.05,36.99,-109.04,42.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "vermont",
+    "label": "Vermont",
+    "size": "varies",
+    "description": "Vermont, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-73.44,42.73,-71.46,45.02",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "virginia",
+    "label": "Virginia",
+    "size": "varies",
+    "description": "Virginia, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-83.68,36.54,-75.24,39.47",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "washington",
+    "label": "Washington",
+    "size": "varies",
+    "description": "Washington, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-124.73,45.54,-116.92,49.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "west-virginia",
+    "label": "West Virginia",
+    "size": "varies",
+    "description": "West Virginia, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-82.64,37.2,-77.72,40.64",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "wisconsin",
+    "label": "Wisconsin",
+    "size": "varies",
+    "description": "Wisconsin, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-92.89,42.49,-86.25,47.08",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "wyoming",
+    "label": "Wyoming",
+    "size": "varies",
+    "description": "Wyoming, street-level detail (zoom 15). Size depends on the state \u2014 bigger states download more.",
+    "env": {
+     "MAP_BBOX": "-111.06,40.99,-104.05,45.0",
+     "MAP_MAXZOOM": "15"
+    }
+   },
+   {
+    "id": "southeast",
+    "label": "Southeast US (region)",
+    "size": "~1 GB",
+    "description": "GA, FL, AL, SC, NC, TN \u2014 town-level detail (zoom 13).",
+    "env": {
+     "MAP_BBOX": "-91.20,24.40,-75.40,36.60",
+     "MAP_MAXZOOM": "13"
+    }
+   },
+   {
+    "id": "usa",
+    "label": "Whole USA",
+    "size": "~1-2 GB",
+    "description": "Continental US, highway/town detail (zoom 11).",
+    "env": {
+     "MAP_BBOX": "-125.00,24.00,-66.00,50.00",
+     "MAP_MAXZOOM": "11"
+    }
+   }
+  ],
+  "pickerStyle": "dropdown"
+ },
+ {
+  "id": "drugref",
+  "name": "Drug Reference",
+  "tagline": "Offline FDA drug labels \u2014 search by drug name or symptom",
+  "port": 8086,
+  "healthPath": "/",
+  "recipe": "recipes/install-drugref.sh",
+  "startCommand": "python3 {appDir}/app.py {port} {dataDir}",
+  "env": {},
+  "hint": "Informational only, not medical advice. Data: openFDA (CC0). First install downloads ~1.9 GB on Wi-Fi.",
+  "installOptions": [
+   {
+    "id": "otc",
+    "label": "Over-the-counter only",
+    "size": "~1.9 GB download",
+    "description": "OTC labels \u2014 the ones you can actually buy and use without a prescription. Best for collapse/self-care use.",
+    "default": true,
+    "env": {
+     "DRUG_SCOPE": "otc"
+    }
+   },
+   {
+    "id": "all",
+    "label": "Everything (Rx + OTC)",
+    "size": "~1.9 GB download, bigger database",
+    "description": "All ~265,000 FDA labels including prescription drugs.",
+    "env": {
+     "DRUG_SCOPE": "all"
+    }
+   }
+  ]
+ }
 ]
