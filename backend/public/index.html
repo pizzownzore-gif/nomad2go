@@ -278,6 +278,9 @@ function statusText(svc) {
 function pickerHtml(svc) {
   var isPull = openPicker.kind === 'pull';
   var options = isPull ? svc.pullOptions : svc.installOptions;
+  if (openPicker.group) {
+    options = options.filter(function (o) { return o.group === openPicker.group; });
+  }
   var html = '<div class="picker"><h3>' +
     (isPull ? 'Choose a model to download' : 'Choose what to download') + '</h3>';
   if (svc.pickerStyle === 'dropdown') {
@@ -318,7 +321,14 @@ function cardHtml(svc) {
     buttons += '<button disabled><span class="spinner"></span>Installing…</button>';
     buttons += '<button data-action="toggle-install-log" data-id="' + svc.id + '">Install log</button>';
   } else if (!svc.installed) {
-    buttons += '<button class="primary" data-action="install" data-id="' + svc.id + '">Install</button>';
+    if (svc.installGroups) {
+      svc.installGroups.forEach(function (g) {
+        buttons += '<button class="primary" data-action="install" data-id="' + svc.id +
+          '" data-group="' + esc(g.id) + '">' + esc(g.label) + '</button>';
+      });
+    } else {
+      buttons += '<button class="primary" data-action="install" data-id="' + svc.id + '">Install</button>';
+    }
   } else {
     if (svc.running) {
       buttons += '<a class="btn primary" href="' + esc(svc.url) + '" target="_blank" rel="noopener">Open</a>';
@@ -334,7 +344,14 @@ function cardHtml(svc) {
         (pulling ? '<span class="spinner"></span>Downloading…' : esc(svc.pullLabel || 'Download')) +
         '</button>';
     }
-    buttons += '<button data-action="install" data-id="' + svc.id + '">Reinstall</button>';
+    if (svc.installGroups) {
+      svc.installGroups.forEach(function (g) {
+        buttons += '<button data-action="install" data-id="' + svc.id +
+          '" data-group="' + esc(g.id) + '">' + esc(g.label) + '</button>';
+      });
+    } else {
+      buttons += '<button data-action="install" data-id="' + svc.id + '">Reinstall</button>';
+    }
   }
   if (svc.externalLink) {
     buttons += '<a class="btn" href="' + esc(svc.externalLink.url) +
@@ -495,10 +512,11 @@ document.getElementById('cards').addEventListener('click', function (event) {
   if (action === 'install' || action === 'pull') {
     var svc = lastServices.filter(function (s) { return s.id === id; })[0];
     var opts = svc && (action === 'pull' ? svc.pullOptions : svc.installOptions);
+    var group = btn.getAttribute('data-group');
+    if (group && opts) opts = opts.filter(function (o) { return o.group === group; });
     if (opts && opts.length) {
-      var chosen = (action === 'install' && svc.installOption)
-        || (opts.filter(function (o) { return o.isDefault; })[0] || opts[0]).id;
-      openPicker = { id: id, selected: chosen, kind: action };
+      var chosen = (opts.filter(function (o) { return o.isDefault; })[0] || opts[0]).id;
+      openPicker = { id: id, selected: chosen, kind: action, group: group };
       renderServices(lastServices);
       return;
     }

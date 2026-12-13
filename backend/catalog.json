@@ -12,7 +12,8 @@
     },
     "id": "light",
     "label": "Light",
-    "size": "~0.5 GB"
+    "size": "~0.5 GB",
+    "group": "wikipedia"
    },
    {
     "default": true,
@@ -22,7 +23,8 @@
     },
     "id": "standard",
     "label": "Standard",
-    "size": "~1 GB"
+    "size": "~1 GB",
+    "group": "wikipedia"
    },
    {
     "description": "All of English Wikipedia, full articles, no pictures. Very large download \u2014 Wi-Fi, storage, and patience required.",
@@ -31,7 +33,8 @@
     },
     "id": "full",
     "label": "Full",
-    "size": "~49 GB"
+    "size": "~49 GB",
+    "group": "wikipedia"
    },
    {
     "id": "survival-light",
@@ -40,7 +43,8 @@
     "description": "Post-disaster library, water treatment, medical library, food for preppers, knots. Curated guides, works offline.",
     "env": {
      "KIWIX_ZIM_NAMES": "zimgit-post-disaster_en zimgit-water_en zimgit-medicine_en zimgit-food-preparation_en zimgit-knots_en"
-    }
+    },
+    "group": "survival"
    },
    {
     "id": "survival-standard",
@@ -49,7 +53,9 @@
     "description": "Light pack + Appropedia (solar, power, water filtration, stoves) + WikiMed medical encyclopedia.",
     "env": {
      "KIWIX_ZIM_NAMES": "zimgit-post-disaster_en zimgit-water_en zimgit-medicine_en zimgit-food-preparation_en zimgit-knots_en appropedia_en_all wikipedia_en_medicine"
-    }
+    },
+    "group": "survival",
+    "default": true
    },
    {
     "id": "survival-full",
@@ -58,14 +64,25 @@
     "description": "Standard pack + iFixit repair guides. The whole workbench.",
     "env": {
      "KIWIX_ZIM_NAMES": "zimgit-post-disaster_en zimgit-water_en zimgit-medicine_en zimgit-food-preparation_en zimgit-knots_en appropedia_en_all wikipedia_en_medicine ifixit_en_all"
-    }
+    },
+    "group": "survival"
    }
   ],
   "name": "Kiwix Library",
   "port": 8081,
   "recipe": "recipes/install-kiwix.sh",
   "startCommand": "{appDir}/kiwix-serve --port {port} --address 127.0.0.1 {dataDir}/*.zim",
-  "tagline": "Offline Wikipedia & reference library (ZIM files)"
+  "tagline": "Offline Wikipedia & reference library (ZIM files)",
+  "installGroups": [
+   {
+    "id": "wikipedia",
+    "label": "Install Wikipedia"
+   },
+   {
+    "id": "survival",
+    "label": "Install Survival pack"
+   }
+  ]
  },
  {
   "env": {
