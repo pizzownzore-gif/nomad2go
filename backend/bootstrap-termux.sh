@@ -77,14 +77,16 @@ if [ -d "$DEST" ]; then
   # Preserve user data across re-runs of this bootstrap.
   STASH="$(mktemp -d)"
   [ -d "$DEST/data" ] && cp -a "$DEST/data" "$STASH/data"
+  [ -d "$DEST/apps" ] && cp -a "$DEST/apps" "$STASH/apps"
   [ -f "$DEST/state.json" ] && cp -a "$DEST/state.json" "$STASH/state.json"
   rm -rf "$DEST"
   mkdir -p "$(dirname "$DEST")"
   cp -a "$SRC_DIR" "$DEST"
   [ -d "$STASH/data" ] && rm -rf "$DEST/data" && cp -a "$STASH/data" "$DEST/data"
+  [ -d "$STASH/apps" ] && rm -rf "$DEST/apps" && cp -a "$STASH/apps" "$DEST/apps"
   [ -f "$STASH/state.json" ] && cp -a "$STASH/state.json" "$DEST/state.json"
   rm -rf "$STASH"
-  echo "    (previous data/ and state.json preserved)"
+  echo "    (previous data/, apps/ and state.json preserved)"
 else
   mkdir -p "$(dirname "$DEST")"
   cp -a "$SRC_DIR" "$DEST"
