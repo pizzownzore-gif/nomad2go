@@ -1,0 +1,86 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Pocket NOMAD installer — run inside Termux:
+#   curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main/install.sh | bash
+#
+# Installs a Debian environment (proot-distro) with the Pocket NOMAD
+# dashboard backend, sets it to auto-start with Termux, and offers to
+# install the Pocket NOMAD front-end app.
+set -e
+
+REPO="https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main"
+APK="pocket-nomad-frontend-1.0.apk"
+
+echo "==============================================="
+echo "  Pocket NOMAD installer"
+echo "  Offline services, in your pocket"
+echo "==============================================="
+echo
+
+echo "[1/6] Updating Termux packages…"
+pkg update -y >/dev/null 2>&1 || true
+pkg install -y proot-distro curl termux-api >/dev/null
+
+echo "[2/6] Installing Debian (first time takes a few minutes)…"
+if proot-distro list 2>/dev/null | grep -qi "debian.*installed"; then
+  echo "      Debian already installed, keeping it."
+else
+  proot-distro install debian
+fi
+
+echo "[3/6] Downloading Pocket NOMAD backend…"
+cd ~
+curl -fsSL -o pocket-nomad.tar.gz "$REPO/pocket-nomad.tar.gz"
+rm -rf ~/pocket-nomad
+tar -xzf pocket-nomad.tar.gz
+
+echo "[4/6] Setting up Debian + dashboard…"
+cd ~/pocket-nomad
+bash bootstrap-termux.sh
+
+echo "[5/6] Auto-start + wake lock…"
+# Start the backend whenever Termux opens (once per boot session is
+# handled by start.sh killing any previous dashboard).
+if ! grep -q "pocket-nomad" ~/.bashrc 2>/dev/null; then
+  cat >> ~/.bashrc <<'EOF'
+
+# Pocket NOMAD: keep backend alive
+termux-wake-lock 2>/dev/null
+if ! curl -s -o /dev/null --max-time 2 http://127.0.0.1:8080/; then
+  (proot-distro login debian -- bash /root/pocket-nomad/start.sh >/dev/null 2>&1 &)
+fi
+EOF
+fi
+termux-wake-lock 2>/dev/null || true
+
+echo "[6/6] Starting backend…"
+(proot-distro login debian -- bash /root/pocket-nomad/start.sh >/dev/null 2>&1 &)
+for i in $(seq 1 30); do
+  if curl -s -o /dev/null --max-time 2 http://127.0.0.1:8080/; then
+    echo "      Backend is up: http://127.0.0.1:8080/"
+    break
+  fi
+  sleep 2
+done
+
+echo
+echo "Pocket NOMAD backend installed."
+echo "Dashboard: http://127.0.0.1:8080/ (or open the Pocket NOMAD app)"
+echo
+printf "Install the Pocket NOMAD app now? [y/N] "
+read -r answer </dev/tty || answer=""
+case "$answer" in
+  y|Y|yes|YES)
+    echo "Downloading app…"
+    curl -fsSL -o ~/"$APK" "$REPO/$APK"
+    echo "Opening installer — tap Install when Android asks."
+    termux-open --view ~/"$APK" || am start -a android.intent.action.VIEW \
+      -d "file://$HOME/$APK" -t application/vnd.android.package-archive
+    ;;
+  *)
+    echo "Skipped. You can install it later from:"
+    echo "  $REPO/$APK"
+    ;;
+esac
+echo
+echo "Tip: set Termux battery usage to Unrestricted, and lock Termux"
+echo "in your recent-apps screen, so Android doesn't freeze the backend."
