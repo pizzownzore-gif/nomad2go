@@ -71,6 +71,45 @@
     min-height: 44px;
     cursor: pointer;
   }
+
+  #helpBtn {
+    background: var(--btn); color: var(--text);
+    border: 1px solid var(--btn-edge); border-radius: 50%;
+    width: 44px; height: 44px; font-size: 18px; cursor: pointer;
+    margin-left: auto; margin-right: 8px; flex: none;
+  }
+  #helpPanel {
+    display: none; position: fixed; inset: 0; z-index: 50;
+    background: rgba(0,0,0,.6); overflow-y: auto;
+  }
+  #helpPanel.open { display: block; }
+  #helpCard {
+    max-width: 640px; margin: 24px auto; padding: 20px;
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--card-edge); border-radius: 14px;
+  }
+  #helpCard h2 { margin: 0 0 4px; font-size: 20px; }
+  #helpCard h3 { margin: 18px 0 6px; font-size: 15px; color: var(--accent); }
+  #helpCard p, #helpCard li { font-size: 14px; line-height: 1.5; }
+  #helpCard ul { margin: 4px 0; padding-left: 18px; }
+  .cmd {
+    display: flex; gap: 8px; align-items: stretch; margin: 6px 0 10px;
+  }
+  .cmd code {
+    flex: 1; background: var(--bg); border: 1px solid var(--card-edge);
+    border-radius: 8px; padding: 10px; font-size: 12px;
+    word-break: break-all; user-select: all;
+  }
+  .cmd button {
+    background: var(--btn); color: var(--text);
+    border: 1px solid var(--btn-edge); border-radius: 8px;
+    padding: 0 14px; cursor: pointer; flex: none;
+  }
+  #helpClose {
+    float: right; background: var(--btn); color: var(--text);
+    border: 1px solid var(--btn-edge); border-radius: 8px;
+    padding: 8px 14px; cursor: pointer;
+  }
   #banner {
     display: none;
     max-width: 720px;
@@ -196,9 +235,49 @@
 <body>
 <header>
   <h1>Pocket NOMAD<span class="sub">offline services, in your pocket</span></h1>
+  <button id="helpBtn" type="button" aria-label="Help">?</button>
   <button id="themeToggle" type="button">Pip-Boy</button>
 </header>
 
+
+<div id="helpPanel"><div id="helpCard">
+  <button id="helpClose" type="button">Close</button>
+  <h2>Using Pocket NOMAD</h2>
+  <p>Everything runs on this phone only — nothing is shared on Wi-Fi. Downloads need internet once, then work fully offline.</p>
+
+  <h3>Commands (paste in Termux)</h3>
+  <p><b>Start backend</b> — normally just open Termux and it starts itself. Manual start:</p>
+  <div class="cmd"><code>proot-distro login debian -- bash /root/pocket-nomad/start.sh</code><button type="button" data-copy>Copy</button></div>
+  <p><b>Stop backend</b> — kills the backend and every running service:</p>
+  <div class="cmd"><code>pkill -9 -f proot; termux-wake-unlock</code><button type="button" data-copy>Copy</button></div>
+  <p><b>Update</b> — safe to re-run anytime; keeps your data and downloads:</p>
+  <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main/install.sh | bash</code><button type="button" data-copy>Copy</button></div>
+  <p><b>Check if it's running:</b></p>
+  <div class="cmd"><code>curl -s http://127.0.0.1:8080/api/system</code><button type="button" data-copy>Copy</button></div>
+
+  <h3>Operating the dashboard</h3>
+  <ul>
+    <li><b>Install</b> downloads a service once. <b>Start</b> runs it, <b>Stop</b> shuts it down, <b>Open</b> uses it.</li>
+    <li>Closing the app stops nothing — services keep running until you stop them or stop the backend.</li>
+    <li>One service stuck? Stop and Start just that card before stopping everything.</li>
+    <li>Start only what you need — running services use RAM and battery.</li>
+  </ul>
+
+  <h3>When it's misbehaving</h3>
+  <ul>
+    <li><b>Dashboard won't load</b> — backend is down. Tap Start backend in the app, or open Termux.</li>
+    <li><b>Frozen / unresponsive</b> — run the stop command in Termux, then start fresh.</li>
+    <li><b>Install failed</b> — open the card's Install log to see why, then retry.</li>
+    <li><b>Phone keeps killing it</b> — set Termux battery to Unrestricted and lock it in recent apps.</li>
+  </ul>
+
+  <h3>Good to know</h3>
+  <ul>
+    <li>Big packs (Wikipedia Full, maps, drug reference) — check the size before installing.</li>
+    <li>Test offline with airplane mode after a download; if it works there, it works anywhere.</li>
+    <li>For AI chat, install the Ollama app from the Ollama card and point it at 127.0.0.1:11434.</li>
+  </ul>
+</div></div>
 <div id="banner"><div>Backend unreachable — is the dashboard still running in Termux?</div></div>
 
 <section id="system"></section>
@@ -573,6 +652,31 @@ document.getElementById('cards').addEventListener('change', function (event) {
   openPicker.selected = radio.value;
   renderServices(lastServices);
 });
+
+
+document.getElementById('helpBtn').addEventListener('click', function () {
+  document.getElementById('helpPanel').classList.add('open');
+});
+document.getElementById('helpClose').addEventListener('click', function () {
+  document.getElementById('helpPanel').classList.remove('open');
+});
+document.getElementById('helpPanel').addEventListener('click', function (e) {
+  if (e.target === this) this.classList.remove('open');
+  var btn = e.target.closest && e.target.closest('button[data-copy]');
+  if (!btn) return;
+  var text = btn.parentElement.querySelector('code').textContent;
+  function done() { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text); done(); });
+  } else { fallbackCopy(text); done(); }
+});
+function fallbackCopy(text) {
+  var ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+}
 
 // Theme toggle (dark default, Pip-Boy phosphor green), persisted.
 function applyTheme(theme) {
