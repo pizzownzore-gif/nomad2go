@@ -196,7 +196,6 @@
 <body>
 <header>
   <h1>Pocket NOMAD<span class="sub">offline services, in your pocket</span></h1>
-  <button id="shutdownBtn" type="button">⏻ Shutdown backend</button>
   <button id="themeToggle" type="button">Pip-Boy</button>
 </header>
 
@@ -576,23 +575,6 @@ document.getElementById('cards').addEventListener('change', function (event) {
 });
 
 // Theme toggle (dark default, Pip-Boy phosphor green), persisted.
-document.getElementById('shutdownBtn').addEventListener('click', function () {
-  var cmd = 'pkill -9 -f proot; termux-wake-unlock; echo Pocket NOMAD stopped';
-  function done() {
-    alert('Shutdown command copied.\n\nOpen Termux, long-press and Paste, then hit Enter. That kills the backend and every service.');
-  }
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(cmd).then(done).catch(function () { fallbackCopy(cmd); done(); });
-  } else { fallbackCopy(cmd); done(); }
-});
-function fallbackCopy(text) {
-  var ta = document.createElement('textarea');
-  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); } catch (e) {}
-  document.body.removeChild(ta);
-}
-
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   document.getElementById('themeToggle').textContent =
