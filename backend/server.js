@@ -19,7 +19,7 @@ const os = require('os');
 const { spawn, execFile } = require('child_process');
 
 const BASE_DIR = __dirname;
-const HOST = '0.0.0.0'; // remote access gated by LAN toggle below
+const HOST = '127.0.0.1'; // local only — dashboard controls the backend on-device
 const PORT = parseInt(process.env.POCKET_PORT || '8080', 10);
 const CATALOG_PATH = process.env.POCKET_CATALOG || path.join(BASE_DIR, 'catalog.json');
 const INDEX_PATH = path.join(BASE_DIR, 'public', 'index.html');
@@ -81,7 +81,7 @@ function substitute(template, svc) {
     .replaceAll('{appDir}', appDir(svc.id))
     .replaceAll('{dataDir}', dataDir(svc.id))
     .replaceAll('{port}', String(svc.port))
-    .replaceAll('{host}', state.lanMode ? '0.0.0.0' : '127.0.0.1');
+    .replaceAll('{host}', '127.0.0.1');
 }
 
 function pidAlive(pid) {
@@ -620,28 +620,15 @@ async function handle(req, res) {
     return;
   }
 
-  if (pathname === '/api/lan') {
-    if (req.method === 'POST') {
-      state.lanMode = !!(body && body.on);
-      saveState();
-      // Restart running services so they rebind.
+  if (req.method === 'POST' && pathname === '/api/shutdown') {
+    // Full shutdown: stop every running service, then exit the backend.
+    sendJson(res, 200, { shuttingDown: true });
+    setTimeout(async () => {
       for (const svc of catalog) {
-        if (runningPid(svc.id)) { await stopService(svc); startService(svc); }
+        if (runningPid(svc.id)) { try { await stopService(svc); } catch (e) {} }
       }
-    }
-    const nets = require('os').networkInterfaces();
-    let ip = null;
-    for (const list of Object.values(nets)) {
-      for (const n of list || []) {
-        if (n.family === 'IPv4' && !n.internal) ip = n.address;
-      }
-    }
-    if (!ip) {
-      try {
-        ip = require('child_process').execSync('hostname -I').toString().trim().split(/\s+/)[0] || null;
-      } catch (e) {}
-    }
-    sendJson(res, 200, { lanMode: !!state.lanMode, ip });
+      process.exit(0);
+    }, 300);
     return;
   }
 

@@ -196,7 +196,7 @@
 <body>
 <header>
   <h1>Pocket NOMAD<span class="sub">offline services, in your pocket</span></h1>
-  <button id="lanToggle" type="button">Share on Wi-Fi: off</button>
+  <button id="shutdownBtn" type="button">⏻ Shutdown backend</button>
   <button id="themeToggle" type="button">Pip-Boy</button>
 </header>
 
@@ -576,20 +576,12 @@ document.getElementById('cards').addEventListener('change', function (event) {
 });
 
 // Theme toggle (dark default, Pip-Boy phosphor green), persisted.
-var lanState = { lanMode: false, ip: null };
-function renderLan() {
-  document.getElementById('lanToggle').textContent = lanState.lanMode
-    ? 'Share on Wi-Fi: ON' + (lanState.ip ? ' (' + lanState.ip + ':8080)' : '')
-    : 'Share on Wi-Fi: off';
-}
-api('/api/lan').then(function (r) { lanState = r; renderLan(); }).catch(function () {});
-document.getElementById('lanToggle').addEventListener('click', function () {
-  var turnOn = !lanState.lanMode;
-  if (turnOn && !confirm('Share Pocket NOMAD with everyone on this Wi-Fi? Anyone on the network can open the dashboard and services.')) return;
-  post('/api/lan', { on: turnOn }).then(function (r) {
-    lanState = r; renderLan(); poll();
-    if (r.lanMode && r.ip) alert('Others on this Wi-Fi can open:\nhttp://' + r.ip + ':8080');
-  }).catch(function (e) { alert(e.message); });
+document.getElementById('shutdownBtn').addEventListener('click', function () {
+  if (!confirm('Shut down the Pocket NOMAD backend?\n\nThis stops all running services and kills the backend process. You can start it again from the app or Termux.')) return;
+  post('/api/shutdown', {}).catch(function () {});
+  document.body.innerHTML = '<div style="padding:40px 20px;text-align:center;font-family:monospace">'
+    + '<h2>Backend shut down</h2><p>All services stopped. Tap Dashboard in the app to start it again.</p></div>';
+});
 });
 
 function applyTheme(theme) {
