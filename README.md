@@ -108,6 +108,20 @@ it's the list we're working toward, roughly in order:
 - **Built-in AI chat** — chat with the local Ollama model right in
   the dashboard. (For now, the Ollama card links a tested external
   client app.)
-- **Qdrant / RAG** — let the local AI search your offline content
-  (Wikipedia, survival guides, your own documents) and answer from
-  it, the way Project N.O.M.A.D. does on a server.
+- **Map pins** — drop pins on the offline map for water, shelter,
+  rally points and the like, saved on the phone.
+- **Bundled starter content** — a small set of survival and
+  first-aid guides included from the start, so the app is useful
+  before anything is downloaded.
+- **Ask your library** — let the local AI search your offline
+  content (Wikipedia, survival guides, your own documents) and
+  answer from it with citations, the way Project N.O.M.A.D. does
+  on a server — done the light way, with plain full-text search
+  instead of a vector database.
+
+## License
+
+The code is Apache 2.0 (`LICENSE`). The **Pocket NOMAD name, logo,
+banner and app icon are reserved** and not covered by that license;
+if you ship a fork, please give it its own name and icon. See
+`NOTICE`.
