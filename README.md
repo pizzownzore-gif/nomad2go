@@ -23,14 +23,24 @@ Unofficial community project, not affiliated with Crosstalk Solutions.
 ## Install
 
 1. Install Termux (see Requirements above).
-2. Open Termux and paste:
+2. Open Termux. **Fresh Termux install, or the install command
+   below errors out right away?** Run this first, then continue:
+
+   ```
+   pkg update -y && pkg upgrade -y
+   ```
+
+   A half-updated Termux can leave `curl` itself broken, which
+   stops the install command before it starts. Upgrading first
+   fixes that.
+3. Paste the install command:
 
    ```
    curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main/install.sh | bash
    ```
 
-3. When the installer asks, accept the Pocket NOMAD app install.
-4. Open the **Pocket NOMAD** app and install the services you want
+4. When the installer asks, accept the Pocket NOMAD app install.
+5. Open the **Pocket NOMAD** app and install the services you want
    from their cards (Wikipedia, Ollama AI, maps, …).
 
 First install downloads a Debian environment and takes a few minutes
