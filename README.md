@@ -7,6 +7,15 @@ running entirely on your Android phone — no cloud, no account.
 
 Unofficial community project, not affiliated with Crosstalk Solutions.
 
+**Pocket NOMAD is a work in progress.** It already works — it's in
+daily use on the developer's phone and has been tested on a second
+phone — but it's young, built in the open, and still being polished.
+Expect rough edges, services that are still being verified
+end-to-end, and things changing between versions. Bug reports,
+ideas, and "this worked / this didn't on my phone" feedback are
+very welcome — that's how it gets better. Where it's headed is at
+the bottom, under Phase 2 goals.
+
 ## Requirements
 
 - An Android phone running **Android 8.0 or newer**, 64-bit (arm64)
@@ -75,3 +84,29 @@ SHA-256 fingerprint is:
 ```
 f584b6ab2eab0c67862b524e9a73cf7415e97ced0fef0ed40be0199fd45c595e
 ```
+
+## Phase 2 goals
+
+Where Pocket NOMAD is headed next. None of this is built yet —
+it's the list we're working toward, roughly in order:
+
+- **Installer & reliability polish** — a progress readout during
+  the installer's package-upgrade step (so it doesn't look frozen),
+  and keeping the backend alive reliably through phone sleep and
+  reboots.
+- **Verify every service end-to-end** — each card (Wikipedia
+  tiers, survival packs, Ollama models, maps, drug reference,
+  Homebox, Kolibri, notes) proven install-to-use on real phones,
+  not just "it starts."
+- **Content catalog** — browse and download ZIM files, AI models,
+  and map packs from one place in the dashboard, with download
+  progress, instead of per-card flows.
+- **Service autostart** — chosen services come back up on their
+  own after a reboot or crash, instead of starting each from its
+  card.
+- **Built-in AI chat** — chat with the local Ollama model right in
+  the dashboard. (For now, the Ollama card links a tested external
+  client app.)
+- **Qdrant / RAG** — let the local AI search your offline content
+  (Wikipedia, survival guides, your own documents) and answer from
+  it, the way Project N.O.M.A.D. does on a server.
