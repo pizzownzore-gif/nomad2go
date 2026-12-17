@@ -7,10 +7,21 @@ running entirely on your Android phone — no cloud, no account.
 
 Unofficial community project, not affiliated with Crosstalk Solutions.
 
+## Requirements
+
+- An Android phone
+- **Termux**, installed from
+  [F-Droid](https://f-droid.org/packages/com.termux/) or from the
+  [Termux GitHub releases](https://github.com/termux/termux-app/releases)
+- **The Play Store version of Termux will not work.** It is outdated
+  and abandoned — do not use it. If you already have the Play Store
+  version installed, uninstall it first, then install Termux from
+  F-Droid or GitHub above (the two builds can't be installed over
+  each other).
+
 ## Install
 
-1. Install [Termux](https://f-droid.org/packages/com.termux/) from F-Droid
-   (not the Play Store version — it's outdated).
+1. Install Termux (see Requirements above).
 2. Open Termux and paste:
 
    ```
