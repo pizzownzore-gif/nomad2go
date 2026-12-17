@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Pocket%20NOMAD%20icon.png" alt="Pocket NOMAD icon" width="160">
+  <img src="icon.png" alt="Pocket NOMAD icon" width="160">
 </p>
 
 <h1 align="center">Pocket NOMAD</h1>
