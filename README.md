@@ -9,7 +9,8 @@ Unofficial community project, not affiliated with Crosstalk Solutions.
 
 ## Requirements
 
-- An Android phone
+- An Android phone running **Android 8.0 or newer**, 64-bit (arm64)
+  recommended — most services download arm64 builds
 - **Termux**, installed from
   [F-Droid](https://f-droid.org/packages/com.termux/) or from the
   [Termux GitHub releases](https://github.com/termux/termux-app/releases)
