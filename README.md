@@ -1,4 +1,8 @@
-# Pocket NOMAD
+<p align="center">
+  <img src="Pocket%20NOMAD%20icon.png" alt="Pocket NOMAD icon" width="160">
+</p>
+
+<h1 align="center">Pocket NOMAD</h1>
 
 Offline services, in your pocket. A phone-sized companion to
 [Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad):
