@@ -8,10 +8,12 @@ running entirely on your Android phone — no cloud, no account.
 Unofficial community project, not affiliated with Crosstalk Solutions.
 
 **Pocket NOMAD is a work in progress.** It already works — it's in
-daily use on the developer's phone and has been tested on a second
-phone — but it's young, built in the open, and still being polished.
-Expect rough edges, services that are still being verified
-end-to-end, and things changing between versions. Bug reports,
+daily use on the developer's phone, install has been tested on a
+second phone, and the services have been checked install-to-use
+(Wikipedia tiers and survival packs, Ollama models, offline maps,
+drug reference, Homebox, Kolibri, notes, and tools). But it's
+young, built in the open, and still being polished, so expect
+rough edges and things changing between versions. Bug reports,
 ideas, and "this worked / this didn't on my phone" feedback are
 very welcome — that's how it gets better. Where it's headed is at
 the bottom, under Phase 2 goals.
@@ -90,14 +92,9 @@ f584b6ab2eab0c67862b524e9a73cf7415e97ced0fef0ed40be0199fd45c595e
 Where Pocket NOMAD is headed next. None of this is built yet —
 it's the list we're working toward, roughly in order:
 
-- **Installer & reliability polish** — a progress readout during
-  the installer's package-upgrade step (so it doesn't look frozen),
-  and keeping the backend alive reliably through phone sleep and
-  reboots.
-- **Verify every service end-to-end** — each card (Wikipedia
-  tiers, survival packs, Ollama models, maps, drug reference,
-  Homebox, Kolibri, notes) proven install-to-use on real phones,
-  not just "it starts."
+- **Installer polish** — a progress readout during the
+  installer's package-upgrade step, so it doesn't look frozen
+  while it works.
 - **Content catalog** — browse and download ZIM files, AI models,
   and map packs from one place in the dashboard, with download
   progress, instead of per-card flows.
