@@ -8,7 +8,7 @@
 set -e
 
 REPO="https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main"
-APK="pocket-nomad-dashboard-2.5.1.apk"
+APK="pocket-nomad-dashboard-2.5.2.apk"
 
 echo "==============================================="
 echo "  Pocket NOMAD installer"
@@ -70,6 +70,11 @@ done
 echo
 echo "Pocket NOMAD backend installed."
 echo "Dashboard: http://127.0.0.1:8080/ (or open the Pocket NOMAD app)"
+echo
+echo "NOTE for existing users: the app's signing key changed in 2.5.2."
+echo "If you already have the Pocket NOMAD app from before 2.5.2,"
+echo "uninstall the old app first, then install this one. Your"
+echo "backend and data in Termux are untouched."
 echo
 printf "Install the Pocket NOMAD app now? [y/N] "
 read -r answer </dev/tty || answer=""

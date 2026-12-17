@@ -37,3 +37,19 @@ Android likes to freeze background apps. For a backend that stays up:
 The backend is a small Node dashboard inside a proot Debian in Termux,
 managing each service as a plain process (no Docker — Android can't).
 The app is just a window onto that dashboard at `127.0.0.1:8080`.
+
+## Updating from before 2.5.2
+
+The app's signing key changed in **2.5.2** (it's now signed with a
+proper release key). Android won't install 2.5.2 over an older
+Pocket NOMAD app, so if you have a pre-2.5.2 version installed,
+**uninstall the old app once, then install 2.5.2**. Your backend
+and data in Termux are untouched — only the app window is replaced.
+Future updates will install over the top normally.
+
+To verify your download is genuine, the app's signing certificate
+SHA-256 fingerprint is:
+
+```
+f584b6ab2eab0c67862b524e9a73cf7415e97ced0fef0ed40be0199fd45c595e
+```
