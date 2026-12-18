@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pocket NOMAD — AI Chat</title>
+<title>N.O.M.A.D. 2 Go — AI Chat</title>
 <style>
   body { font-family: ui-monospace, Menlo, Consolas, monospace; margin: 0;
     background: #0a0f0a; color: #7dff8a; display: flex; flex-direction: column; height: 100dvh; }
@@ -65,7 +65,7 @@ fetch('/api/tags').then(function (r) { return r.json(); }).then(function (data) 
     modelSel.innerHTML = '<option value="">no models downloaded</option>';
     status.textContent = 'Download a model from the Ollama card first.';
   } else {
-    print('dim', 'Pocket NOMAD AI Chat — ' + modelSel.value +
+    print('dim', 'N.O.M.A.D. 2 Go AI Chat — ' + modelSel.value +
       ' running 100% on this phone. Type below.');
   }
 }).catch(function () {

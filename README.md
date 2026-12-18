@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="Pocket%20NOMAD%20social%20preview.png" alt="Pocket NOMAD — offline services, in your pocket">
+  <img src="nomad2go-banner-mock.png" alt="N.O.M.A.D. 2 Go — offline services, in your pocket">
 </p>
 
-<h1 align="center">Pocket NOMAD</h1>
+<h1 align="center">N.O.M.A.D. 2 Go</h1>
 
 Offline services, in your pocket. A phone-sized companion to
 [Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad):
@@ -11,7 +11,7 @@ running entirely on your Android phone — no cloud, no account.
 
 Unofficial community project, not affiliated with Crosstalk Solutions.
 
-**Pocket NOMAD is a work in progress.** It already works — it's in
+**N.O.M.A.D. 2 Go is a work in progress.** It already works — it's in
 daily use on the developer's phone, install has been tested on a
 second phone, and the services have been checked install-to-use
 (Wikipedia tiers and survival packs, Ollama models, offline maps,
@@ -54,8 +54,8 @@ the bottom, under Phase 2 goals.
    curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main/install.sh | bash
    ```
 
-4. When the installer asks, accept the Pocket NOMAD app install.
-5. Open the **Pocket NOMAD** app and install the services you want
+4. When the installer asks, accept the N.O.M.A.D. 2 Go app install.
+5. Open the **N.O.M.A.D. 2 Go** app and install the services you want
    from their cards (Wikipedia, Ollama AI, maps, …).
 
 First install downloads a Debian environment and takes a few minutes
@@ -79,7 +79,7 @@ The app is just a window onto that dashboard at `127.0.0.1:8080`.
 
 The app's signing key changed in **2.5.2** (it's now signed with a
 proper release key). Android won't install 2.5.2 over an older
-Pocket NOMAD app, so if you have a pre-2.5.2 version installed,
+N.O.M.A.D. 2 Go app, so if you have a pre-2.5.2 version installed,
 **uninstall the old app once, then install 2.5.2**. Your backend
 and data in Termux are untouched — only the app window is replaced.
 Future updates will install over the top normally.
@@ -93,7 +93,7 @@ f584b6ab2eab0c67862b524e9a73cf7415e97ced0fef0ed40be0199fd45c595e
 
 ## Phase 2 goals
 
-Where Pocket NOMAD is headed next. None of this is built yet —
+Where N.O.M.A.D. 2 Go is headed next. None of this is built yet —
 it's the list we're working toward, roughly in order:
 
 - **Installer polish** — a progress readout during the
@@ -121,7 +121,7 @@ it's the list we're working toward, roughly in order:
 
 ## License
 
-The code is Apache 2.0 (`LICENSE`). The **Pocket NOMAD name, logo,
+The code is Apache 2.0 (`LICENSE`). The **N.O.M.A.D. 2 Go name, logo,
 banner and app icon are reserved** and not covered by that license;
 if you ship a fork, please give it its own name and icon. See
 `NOTICE`.

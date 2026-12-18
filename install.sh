@@ -1,17 +1,17 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Pocket NOMAD installer — run inside Termux:
+# N.O.M.A.D. 2 Go installer — run inside Termux:
 #   curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main/install.sh | bash
 #
-# Installs a Debian environment (proot-distro) with the Pocket NOMAD
+# Installs a Debian environment (proot-distro) with the N.O.M.A.D. 2 Go
 # dashboard backend, sets it to auto-start with Termux, and offers to
-# install the Pocket NOMAD front-end app.
+# install the N.O.M.A.D. 2 Go front-end app.
 set -e
 
 REPO="https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main"
 APK="pocket-nomad-dashboard-2.5.2.apk"
 
 echo "==============================================="
-echo "  Pocket NOMAD installer"
+echo "  N.O.M.A.D. 2 Go installer"
 echo "  Offline services, in your pocket"
 echo "==============================================="
 echo
@@ -29,14 +29,23 @@ else
   proot-distro install debian
 fi
 
-echo "[3/6] Downloading Pocket NOMAD backend…"
+echo "[3/6] Downloading N.O.M.A.D. 2 Go backend…"
 cd ~
 curl -fsSL -o pocket-nomad-repo.zip \
   https://github.com/pizzownzore-gif/pocket-nomad/archive/refs/heads/main.zip
-rm -rf ~/pocket-nomad-main ~/pocket-nomad
+rm -rf ~/pocket-nomad-main ~/nomad2go-main ~/pocket-nomad
 unzip -q pocket-nomad-repo.zip
-mv ~/pocket-nomad-main/backend ~/pocket-nomad
-rm -rf ~/pocket-nomad-main pocket-nomad-repo.zip
+# Repo was renamed pocket-nomad -> nomad2go; the zip's top folder
+# follows the repo name, so accept either.
+if [ -d ~/nomad2go-main/backend ]; then
+  mv ~/nomad2go-main/backend ~/pocket-nomad
+elif [ -d ~/pocket-nomad-main/backend ]; then
+  mv ~/pocket-nomad-main/backend ~/pocket-nomad
+else
+  echo "ERROR: backend folder not found in downloaded zip." >&2
+  exit 1
+fi
+rm -rf ~/pocket-nomad-main ~/nomad2go-main pocket-nomad-repo.zip
 
 echo "[4/6] Setting up Debian + dashboard…"
 cd ~/pocket-nomad
@@ -48,7 +57,7 @@ echo "[5/6] Auto-start + wake lock…"
 if ! grep -q "pocket-nomad" ~/.bashrc 2>/dev/null; then
   cat >> ~/.bashrc <<'EOF'
 
-# Pocket NOMAD: keep backend alive
+# N.O.M.A.D. 2 Go: keep backend alive
 termux-wake-lock 2>/dev/null
 if ! curl -s -o /dev/null --max-time 2 http://127.0.0.1:8080/; then
   (proot-distro login debian -- bash /root/pocket-nomad/start.sh >/dev/null 2>&1 &)
@@ -68,15 +77,15 @@ for i in $(seq 1 30); do
 done
 
 echo
-echo "Pocket NOMAD backend installed."
-echo "Dashboard: http://127.0.0.1:8080/ (or open the Pocket NOMAD app)"
+echo "N.O.M.A.D. 2 Go backend installed."
+echo "Dashboard: http://127.0.0.1:8080/ (or open the N.O.M.A.D. 2 Go app)"
 echo
 echo "NOTE for existing users: the app's signing key changed in 2.5.2."
-echo "If you already have the Pocket NOMAD app from before 2.5.2,"
+echo "If you already have the N.O.M.A.D. 2 Go app from before 2.5.2,"
 echo "uninstall the old app first, then install this one. Your"
 echo "backend and data in Termux are untouched."
 echo
-printf "Install the Pocket NOMAD app now? [y/N] "
+printf "Install the N.O.M.A.D. 2 Go app now? [y/N] "
 read -r answer </dev/tty || answer=""
 case "$answer" in
   y|Y|yes|YES)

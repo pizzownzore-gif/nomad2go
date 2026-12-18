@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Pocket NOMAD backend.
+ * N.O.M.A.D. 2 Go backend.
  *
  * A NOMAD-style service dashboard for Termux / proot-distro Debian.
  * No Docker, no systemd, no npm dependencies — services run as plain
@@ -40,7 +40,7 @@ try {
   const parsed = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8'));
   catalog = Array.isArray(parsed) ? parsed : parsed.services || [];
 } catch (err) {
-  console.error(`Pocket NOMAD: cannot load catalog at ${CATALOG_PATH}: ${err.message}`);
+  console.error(`N.O.M.A.D. 2 Go: cannot load catalog at ${CATALOG_PATH}: ${err.message}`);
   process.exit(1);
 }
 const servicesById = new Map(catalog.map((svc) => [svc.id, svc]));
@@ -757,7 +757,7 @@ for (const svc of catalog) runningPid(svc.id);
 
 const server = http.createServer((req, res) => {
   handle(req, res).catch((err) => {
-    console.error('Pocket NOMAD request error:', err);
+    console.error('N.O.M.A.D. 2 Go request error:', err);
     if (!res.headersSent) sendJson(res, 500, { error: String(err && err.message || err) });
     else res.end();
   });
@@ -793,6 +793,6 @@ server.on('error', (err) => {
 })();
 
 server.listen(PORT, HOST, () => {
-  console.log(`Pocket NOMAD listening on http://${HOST}:${PORT}/`);
+  console.log(`N.O.M.A.D. 2 Go listening on http://${HOST}:${PORT}/`);
   console.log(`Catalog: ${catalog.map((s) => s.id).join(', ') || '(empty)'}`);
 });

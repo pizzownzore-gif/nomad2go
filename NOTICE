@@ -1,19 +1,19 @@
-Pocket NOMAD
-Copyright 2026 Donald Weatherford and the Pocket NOMAD contributors
+N.O.M.A.D. 2 Go
+Copyright 2026 Donald Weatherford and the N.O.M.A.D. 2 Go contributors
 
 This product is an independent, unofficial community project inspired by
 Project N.O.M.A.D. (https://github.com/Crosstalk-Solutions/project-nomad).
 It is not affiliated with or endorsed by Crosstalk Solutions.
 
 Name and artwork (not covered by the Apache License):
-The name "Pocket NOMAD", its logo, banner and app icon are reserved.
+The name "N.O.M.A.D. 2 Go", its logo, banner and app icon are reserved.
 All rights reserved. The Apache License 2.0 covers the source code and
 other material in this repository, but not this artwork, and (per
 section 6 of the license) it grants no right to use the name or logo.
 If you distribute a modified version, please give it a different name
 and icon. The reserved files are:
 - icon.png
-- Pocket NOMAD social preview.png
+- nomad2go-banner-mock.png
 
 Bundled third-party material and services downloaded at install time
 remain under their own licenses (for example OpenStreetMap data under

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pocket NOMAD bootstrap — run this in TERMUX (not inside Debian).
+# N.O.M.A.D. 2 Go bootstrap — run this in TERMUX (not inside Debian).
 #
 # What it does:
 #   1. Installs proot-distro + curl in Termux
@@ -14,7 +14,7 @@
 #   $PREFIX/var/lib/proot-distro/containers/<name>/rootfs
 # so we detect whichever layout is actually present instead of
 # assuming one. (v1 of this script assumed the old path and copied
-# Pocket NOMAD where Debian never sees it.)
+# N.O.M.A.D. 2 Go where Debian never sees it.)
 set -e
 
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -72,7 +72,7 @@ if [ "$ROOTFS" != "$LEGACY" ] && [ -d "$LEGACY/root/pocket-nomad" ] && [ ! -d "$
 fi
 
 DEST="$ROOTFS/root/pocket-nomad"
-echo "==> Copying Pocket NOMAD into Debian at /root/pocket-nomad..."
+echo "==> Copying N.O.M.A.D. 2 Go into Debian at /root/pocket-nomad..."
 if [ -d "$DEST" ]; then
   # Preserve user data across re-runs of this bootstrap.
   STASH="$(mktemp -d)"
@@ -100,7 +100,7 @@ proot-distro login debian -- bash -c \
 cat <<'EOF'
 
 ============================================================
- Pocket NOMAD is ready.
+ N.O.M.A.D. 2 Go is ready.
 ============================================================
 
  Start the dashboard (run this in Termux):

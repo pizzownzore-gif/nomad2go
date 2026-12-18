@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the Pocket NOMAD dashboard. Run inside proot Debian:
+# Start the N.O.M.A.D. 2 Go dashboard. Run inside proot Debian:
 #   proot-distro login debian -- bash /root/pocket-nomad/start.sh
 # Safe to re-run: stops any dashboard already running first, so updating
 # is just "run start.sh again".
