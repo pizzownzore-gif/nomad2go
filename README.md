@@ -22,6 +22,16 @@ ideas, and "this worked / this didn't on my phone" feedback are
 very welcome — that's how it gets better. Where it's headed is at
 the bottom, under Phase 2 goals.
 
+## Screenshots
+
+The dashboard in its two themes — Dark and Pip-Boy (tap the theme
+button top-right to switch):
+
+<p align="center">
+  <img src="Screenshot_20261218_091839.jpg" alt="N.O.M.A.D. 2 Go dashboard, Dark theme" width="45%">
+  <img src="Screenshot_20261218_091844.jpg" alt="N.O.M.A.D. 2 Go dashboard, Pip-Boy theme" width="45%">
+</p>
+
 ## Requirements
 
 - An Android phone running **Android 8.0 or newer**, 64-bit (arm64)
