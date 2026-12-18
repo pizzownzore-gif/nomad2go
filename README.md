@@ -51,7 +51,7 @@ the bottom, under Phase 2 goals.
 3. Paste the install command:
 
    ```
-   curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/nomad2go/main/install.sh | bash
    ```
 
 4. When the installer asks, accept the N.O.M.A.D. 2 Go app install.

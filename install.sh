@@ -1,13 +1,13 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # N.O.M.A.D. 2 Go installer — run inside Termux:
-#   curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/nomad2go/main/install.sh | bash
 #
 # Installs a Debian environment (proot-distro) with the N.O.M.A.D. 2 Go
 # dashboard backend, sets it to auto-start with Termux, and offers to
 # install the N.O.M.A.D. 2 Go front-end app.
 set -e
 
-REPO="https://raw.githubusercontent.com/pizzownzore-gif/pocket-nomad/main"
+REPO="https://raw.githubusercontent.com/pizzownzore-gif/nomad2go/main"
 APK="pocket-nomad-dashboard-2.5.2.apk"
 
 echo "==============================================="
@@ -32,7 +32,7 @@ fi
 echo "[3/6] Downloading N.O.M.A.D. 2 Go backend…"
 cd ~
 curl -fsSL -o pocket-nomad-repo.zip \
-  https://github.com/pizzownzore-gif/pocket-nomad/archive/refs/heads/main.zip
+  https://github.com/pizzownzore-gif/nomad2go/archive/refs/heads/main.zip
 rm -rf ~/pocket-nomad-main ~/nomad2go-main ~/pocket-nomad
 unzip -q pocket-nomad-repo.zip
 # Repo was renamed pocket-nomad -> nomad2go; the zip's top folder
