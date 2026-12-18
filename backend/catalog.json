@@ -744,7 +744,7 @@
   "port": 8088,
   "healthPath": "/",
   "recipe": "recipes/install-homebox.sh",
-  "startCommand": "bash {appDir}/run.sh {port} {appDir} {dataDir} {host}",
+  "startCommand": "printf '%s\\n' '#!/usr/bin/env bash' 'export HBOX_WEB_HOST=\"${4:-127.0.0.1}\"' 'export HBOX_WEB_PORT=\"$1\"' 'export HBOX_STORAGE_DATA=\"$3\"' 'export HBOX_AUTH_API_KEY_PEPPER=\"$(cat \"$3/pepper\")\"' 'exec \"$2/homebox\"' > {appDir}/run.sh; bash {appDir}/run.sh {port} {appDir} {dataDir} {host}",
   "env": {},
   "hint": "First open: create your account. Inventory data stays on this phone."
  },
@@ -755,7 +755,7 @@
   "port": 8089,
   "healthPath": "/",
   "recipe": "recipes/install-kolibri.sh",
-  "startCommand": "bash {appDir}/run.sh {port} {appDir} {dataDir} {host}",
+  "startCommand": "printf '%s\\n' '#!/usr/bin/env bash' 'export KOLIBRI_HOME=\"$3\"' 'exec python3 \"$2/kolibri.pex\" start --foreground --port \"$1\" --listen-address \"${4:-127.0.0.1}\"' > {appDir}/run.sh; bash {appDir}/run.sh {port} {appDir} {dataDir} {host}",
   "env": {},
   "hint": "First open runs facility setup. Then import channels from inside Kolibri (needs internet once)."
  }
