@@ -96,8 +96,6 @@ f584b6ab2eab0c67862b524e9a73cf7415e97ced0fef0ed40be0199fd45c595e
 Where N.O.M.A.D. 2 Go is headed next. None of this is built yet —
 it's the list we're working toward, roughly in order:
 
-- **Installer polish** — a progress readout during the
-  installer's package-upgrade step, so it doesn't look frozen
   while it works.
 - **Content catalog** — browse and download ZIM files, AI models,
   and map packs from one place in the dashboard, with download

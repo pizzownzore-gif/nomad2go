@@ -16,10 +16,44 @@ echo "  Offline services, in your pocket"
 echo "==============================================="
 echo
 
-echo "[1/6] Updating Termux packages…"
-pkg update -y >/dev/null 2>&1 || true
-pkg upgrade -y >/dev/null 2>&1 || true
-pkg install -y proot-distro curl wget termux-api unzip >/dev/null
+
+# Run a long, quiet command with a live progress readout: spinner,
+# elapsed time, and the latest line of output, so the install never
+# looks frozen. Full output goes to a log; on failure the tail of
+# the log is shown. Usage: run_with_progress "label" command...
+run_with_progress() {
+  local label="$1"; shift
+  local log="${TMPDIR:-/tmp}/nomad2go-install.log"
+  : > "$log"
+  "$@" >>"$log" 2>&1 &
+  local pid=$!
+  local start=$SECONDS
+  local frames='|/-\'
+  local i=0
+  while kill -0 "$pid" 2>/dev/null; do
+    local elapsed=$((SECONDS - start))
+    local last
+    last=$(tail -n 1 "$log" 2>/dev/null | tr -d '\r' | cut -c1-52)
+    printf '\r      %s %s (%dm %02ds) %-52s' \
+      "${frames:i++%4:1}" "$label" $((elapsed / 60)) $((elapsed % 60)) "$last"
+    sleep 1
+  done
+  wait "$pid"
+  local rc=$?
+  local elapsed=$((SECONDS - start))
+  if [ "$rc" -eq 0 ]; then
+    printf '\r      ✓ %s done (%dm %02ds)%-40s\n' "$label" $((elapsed / 60)) $((elapsed % 60)) ""
+  else
+    printf '\r      ✗ %s failed (exit %s) — last output:%-20s\n' "$label" "$rc" ""
+    tail -n 15 "$log" | sed 's/^/        /'
+  fi
+  return "$rc"
+}
+
+echo "[1/6] Updating Termux packages (can take a few minutes)…"
+run_with_progress "Refreshing package lists" pkg update -y || true
+run_with_progress "Upgrading Termux packages" pkg upgrade -y || true
+run_with_progress "Installing tools" pkg install -y proot-distro curl wget termux-api unzip
 
 echo "[2/6] Installing Debian (first time takes a few minutes)…"
 if [ -d "$PREFIX/var/lib/proot-distro/containers/debian/rootfs" ] || \
@@ -31,7 +65,7 @@ fi
 
 echo "[3/6] Downloading N.O.M.A.D. 2 Go backend…"
 cd ~
-curl -fsSL -o pocket-nomad-repo.zip \
+curl -fSL --progress-bar -o pocket-nomad-repo.zip \
   https://github.com/pizzownzore-gif/nomad2go/archive/refs/heads/main.zip
 rm -rf ~/pocket-nomad-main ~/nomad2go-main ~/pocket-nomad
 unzip -q pocket-nomad-repo.zip
