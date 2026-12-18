@@ -846,4 +846,12 @@ server.on('error', (err) => {
 server.listen(PORT, HOST, () => {
   console.log(`N.O.M.A.D. 2 Go listening on http://${HOST}:${PORT}/`);
   console.log(`Catalog: ${catalog.map((s) => s.id).join(', ') || '(empty)'}`);
+  // Autostart services (e.g. preloaded Survival Guides) so the card is
+  // ready to Open with no Start tap.
+  for (const svc of catalog) {
+    if (svc.autostart && svcState(svc.id).installed && !runningPid(svc.id)) {
+      try { startService(svc); console.log(`Autostarted ${svc.id}`); }
+      catch (e) { console.log(`Autostart ${svc.id} failed: ${e.message}`); }
+    }
+  }
 });

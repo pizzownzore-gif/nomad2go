@@ -1,5 +1,18 @@
 [
  {
+  "id": "guides",
+  "name": "Survival Guides",
+  "tagline": "Preloaded survival quick guides \u2014 first aid, water, fire, shelter & more",
+  "port": 8090,
+  "healthPath": "/",
+  "recipe": "recipes/install-guides.sh",
+  "startCommand": "mkdir -p {appDir} {dataDir}; cp -f {baseDir}/services/guides/server.py {baseDir}/services/guides/guides_content.py {appDir}/ 2>/dev/null; python3 {appDir}/server.py {port} {appDir} {dataDir} {host}",
+  "env": {},
+  "hint": "15 quick guides are preloaded and work offline immediately \u2014 install is instant, no download. Inside the card you can optionally download the full public-domain PDF manuals (~55 MB, one time) with full-text search across guides and manuals.",
+  "preinstalled": true,
+  "autostart": true
+ },
+ {
   "env": {},
   "healthPath": "/",
   "hint": "Add .zim files to data/kiwix, then restart.",
@@ -758,17 +771,5 @@
   "startCommand": "printf '%s\\n' '#!/usr/bin/env bash' 'export KOLIBRI_HOME=\"$3\"' 'exec python3 \"$2/kolibri.pex\" start --foreground --port \"$1\" --listen-address \"${4:-127.0.0.1}\"' > {appDir}/run.sh; bash {appDir}/run.sh {port} {appDir} {dataDir} {host}",
   "env": {},
   "hint": "First open runs facility setup. Then import channels from inside Kolibri (needs internet once)."
- },
- {
-  "id": "guides",
-  "name": "Survival Guides",
-  "tagline": "Preloaded survival quick guides \u2014 first aid, water, fire, shelter & more",
-  "port": 8090,
-  "healthPath": "/",
-  "recipe": "recipes/install-guides.sh",
-  "startCommand": "mkdir -p {appDir} {dataDir}; cp -f {baseDir}/services/guides/server.py {baseDir}/services/guides/guides_content.py {appDir}/ 2>/dev/null; python3 {appDir}/server.py {port} {appDir} {dataDir} {host}",
-  "env": {},
-  "hint": "15 quick guides are preloaded and work offline immediately \u2014 install is instant, no download. Inside the card you can optionally download the full public-domain PDF manuals (~55 MB, one time) with full-text search across guides and manuals.",
-  "preinstalled": true
  }
 ]
