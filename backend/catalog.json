@@ -71,7 +71,7 @@
   "name": "Kiwix Library",
   "port": 8081,
   "recipe": "recipes/install-kiwix.sh",
-  "startCommand": "{appDir}/kiwix-serve --port {port} --address {host} {dataDir}/*.zim",
+  "startCommand": "if [ \"{host}\" = \"0.0.0.0\" ]; then {appDir}/kiwix-serve --port {port} {dataDir}/*.zim; else {appDir}/kiwix-serve --port {port} --address {host} {dataDir}/*.zim; fi",
   "tagline": "Offline Wikipedia & reference library (ZIM files)",
   "installGroups": [
    {
