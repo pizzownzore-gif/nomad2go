@@ -246,12 +246,13 @@
   <p>Everything runs on this phone. By default nothing is shared on Wi-Fi — sharing only happens when you start in <b>shared mode</b> (below). Downloads need internet once, then work fully offline.</p>
 
   <h3>Commands (paste in Termux)</h3>
-  <p><b>Start backend</b> — normally just open Termux and it starts itself. Manual start:</p>
-  <div class="cmd"><code>proot-distro login debian -- bash /root/pocket-nomad/start.sh</code><button type="button" data-copy>Copy</button></div>
+  <p><b>Start backend</b> — normally just open Termux and it starts itself. Manual start (runs in the background, prompt comes right back):</p>
+  <div class="cmd"><code>(proot-distro login debian -- bash /root/pocket-nomad/start.sh >/dev/null 2>&1 &)</code><button type="button" data-copy>Copy</button></div>
   <p><b>Stop everything + close Termux</b> — kills the backend and every running service, releases the wake lock, and closes Termux. Use this before restarting in shared mode:</p>
   <div class="cmd"><code>pkill -9 -f proot; termux-wake-unlock; exit</code><button type="button" data-copy>Copy</button></div>
   <p><b>Start in shared mode</b> — other devices on your Wi-Fi/hotspot can use the services. Normally you'd tap <b>🌐 Start in shared mode</b> on the app's start screen; manual start:</p>
-  <div class="cmd"><code>termux-wake-lock; proot-distro login debian -- bash /root/pocket-nomad/start.sh shared</code><button type="button" data-copy>Copy</button></div>
+  <div class="cmd"><code>termux-wake-lock; (proot-distro login debian -- bash /root/pocket-nomad/start.sh shared >/dev/null 2>&1 &)</code><button type="button" data-copy>Copy</button></div>
+  <p>Both start commands run in the background — the prompt comes right back, no Ctrl+C needed. To stop, paste the stop command above.</p>
   <p><b>Update</b> — safe to re-run anytime; keeps your data and downloads:</p>
   <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/nomad2go/main/install.sh | bash</code><button type="button" data-copy>Copy</button></div>
   <p><b>Check if it's running:</b></p>
