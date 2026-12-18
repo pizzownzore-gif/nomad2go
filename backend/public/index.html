@@ -243,13 +243,15 @@
 <div id="helpPanel"><div id="helpCard">
   <button id="helpClose" type="button">Close</button>
   <h2>Using N.O.M.A.D. 2 Go</h2>
-  <p>Everything runs on this phone only — nothing is shared on Wi-Fi. Downloads need internet once, then work fully offline.</p>
+  <p>Everything runs on this phone. By default nothing is shared on Wi-Fi — sharing only happens when you start in <b>shared mode</b> (below). Downloads need internet once, then work fully offline.</p>
 
   <h3>Commands (paste in Termux)</h3>
   <p><b>Start backend</b> — normally just open Termux and it starts itself. Manual start:</p>
   <div class="cmd"><code>proot-distro login debian -- bash /root/pocket-nomad/start.sh</code><button type="button" data-copy>Copy</button></div>
-  <p><b>Stop backend</b> — kills the backend and every running service:</p>
-  <div class="cmd"><code>pkill -9 -f proot; termux-wake-unlock</code><button type="button" data-copy>Copy</button></div>
+  <p><b>Stop everything + close Termux</b> — kills the backend and every running service, releases the wake lock, and closes Termux. Use this before restarting in shared mode:</p>
+  <div class="cmd"><code>pkill -9 -f proot; termux-wake-unlock; exit</code><button type="button" data-copy>Copy</button></div>
+  <p><b>Start in shared mode</b> — other devices on your Wi-Fi/hotspot can use the services. Normally you'd tap <b>🌐 Start in shared mode</b> on the app's start screen; manual start:</p>
+  <div class="cmd"><code>termux-wake-lock; proot-distro login debian -- bash /root/pocket-nomad/start.sh shared</code><button type="button" data-copy>Copy</button></div>
   <p><b>Update</b> — safe to re-run anytime; keeps your data and downloads:</p>
   <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/pizzownzore-gif/nomad2go/main/install.sh | bash</code><button type="button" data-copy>Copy</button></div>
   <p><b>Check if it's running:</b></p>
@@ -261,6 +263,15 @@
     <li>Closing the app stops nothing — services keep running until you stop them or stop the backend.</li>
     <li>One service stuck? Stop and Start just that card before stopping everything.</li>
     <li>Start only what you need — running services use RAM and battery.</li>
+  </ul>
+
+  <h3>Shared mode</h3>
+  <ul>
+    <li>Sharing is decided when the backend <b>starts</b> — to switch, stop everything (command above), then start in shared mode from the app's start screen.</li>
+    <li>The dashboard banner shows the address other devices should open, like <b>http://192.168.x.x:8080/</b> — include the <b>:8080</b>.</li>
+    <li>Each card has a <b>🌐 Shared / 🔒 Private</b> toggle. Private services stay on this phone even in shared mode. Notes start Private (they have no password).</li>
+    <li>Other devices get a read-only dashboard — install/start/stop controls only work from this phone.</li>
+    <li>Only share on networks you trust (your Wi-Fi, your hotspot). Restart normally and it's private again — shared mode never sticks.</li>
   </ul>
 
   <h3>When it's misbehaving</h3>
@@ -282,7 +293,7 @@
 
 <section id="system"></section>
 <main id="cards"></main>
-<footer>N.O.M.A.D. 2 Go MVP · localhost only · no auth, like the real thing</footer>
+<footer>N.O.M.A.D. 2 Go · local by default, shared only when you start it that way</footer>
 
 <script>
 'use strict';
