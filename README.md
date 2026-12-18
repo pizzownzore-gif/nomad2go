@@ -65,8 +65,9 @@ button top-right to switch):
    ```
 
 4. When the installer asks, accept the N.O.M.A.D. 2 Go app install.
-5. Open the **N.O.M.A.D. 2 Go** app and install the services you want
-   from their cards (Wikipedia, Ollama AI, maps, …).
+5. Open the **N.O.M.A.D. 2 Go** app. **Survival Guides** are preloaded
+   and ready immediately; install the other services you want from
+   their cards (Wikipedia, Ollama AI, maps, …).
 
 First install downloads a Debian environment and takes a few minutes
 on Wi-Fi. After that everything runs offline.
@@ -101,6 +102,27 @@ SHA-256 fingerprint is:
 f584b6ab2eab0c67862b524e9a73cf7415e97ced0fef0ed40be0199fd45c595e
 ```
 
+## Sharing with other devices (optional)
+
+By default N.O.M.A.D. 2 Go is local-only: the dashboard and services
+listen on `127.0.0.1` and nothing is reachable from your network.
+
+If you want other devices to use it — family on your phone hotspot,
+for example — stop the backend, then tap **🌐 Start in shared mode**
+on the app's start screen. The dashboard banner shows the address
+other devices should open, like `http://192.168.1.50:8080/`.
+
+- Shared mode is per-start, never sticky. A normal start is private
+  again.
+- Each service card has a **🌐 Shared / 🔒 Private** toggle.
+  Notes (flatnotes) start Private even in shared mode, because
+  flatnotes has no password — turning its sharing on asks first.
+- Other devices get a read-only dashboard: they can open and use
+  shared services, but install/start/stop controls only work from
+  the phone itself.
+- Only use shared mode on a network you trust (your own Wi-Fi or
+  hotspot). Anyone on that network can open the shared services.
+
 ## Phase 2 goals
 
 Where N.O.M.A.D. 2 Go is headed next. None of this is built yet —
@@ -116,9 +138,6 @@ it's the list we're working toward, roughly in order:
 - **Built-in AI chat** — chat with the local Ollama model right in
   the dashboard. (For now, the Ollama card links a tested external
   client app.)
-- **Bundled starter content** — a small set of survival and
-  first-aid guides included from the start, so the app is useful
-  before anything is downloaded.
 - **Ask your library** — let the local AI search your offline
   content (Wikipedia, survival guides, your own documents) and
   answer from it with citations, the way Project N.O.M.A.D. does
