@@ -66,7 +66,8 @@ function saveState() {
 
 function svcState(id) {
   if (!state.services[id]) {
-    state.services[id] = { installed: false, installedAt: null, lastError: null, startedAt: null };
+    const svc = servicesById.get(id);
+    state.services[id] = { installed: !!(svc && svc.preinstalled), installedAt: null, lastError: null, startedAt: null };
   }
   return state.services[id];
 }
