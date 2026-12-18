@@ -2,16 +2,27 @@
 """Tiny static server with HTTP Range support (PMTiles needs it).
 
 Usage: server.py <port> <app_dir> <data_dir>
-Serves app_dir at /, and data_dir files under /data/.
+Serves app_dir at /, data_dir files under /data/, and a small pins API:
+  GET    /api/pins        -> {"pins": [...]}
+  POST   /api/pins        -> add one pin {name, category, lng, lat}
+  DELETE /api/pins/<id>   -> remove one pin
+Pins are stored in <data_dir>/pins.json so they survive app updates.
 """
+import json
 import os
 import sys
+import threading
+import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
 PORT = int(sys.argv[1])
 APP_DIR = os.path.abspath(sys.argv[2])
 DATA_DIR = os.path.abspath(sys.argv[3])
+PINS_FILE = os.path.join(DATA_DIR, "pins.json")
+PINS_LOCK = threading.Lock()
+CATEGORIES = {"water", "shelter", "rally", "home", "other"}
 
 TYPES = {
     ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
@@ -20,12 +31,41 @@ TYPES = {
 }
 
 
+def load_pins():
+    try:
+        with open(PINS_FILE) as f:
+            pins = json.load(f)
+        return pins if isinstance(pins, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def save_pins(pins):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = PINS_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(pins, f)
+    os.replace(tmp, PINS_FILE)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def send_json(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
+        if path == "/api/pins":
+            with PINS_LOCK:
+                self.send_json(200, {"pins": load_pins()})
+            return
         if path == "/":
             path = "/index.html"
         if path.startswith("/data/"):
@@ -68,6 +108,56 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
                 remaining -= len(chunk)
+
+    def do_POST(self):
+        path = unquote(urlparse(self.path).path)
+        if path != "/api/pins":
+            self.send_error(404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 8192:
+                raise ValueError("bad length")
+            data = json.loads(self.rfile.read(length))
+            lng = float(data["lng"])
+            lat = float(data["lat"])
+            if not (-180 <= lng <= 180 and -90 <= lat <= 90):
+                raise ValueError("bad coordinates")
+            name = str(data.get("name") or "Pin").strip()[:80] or "Pin"
+            category = str(data.get("category") or "other").lower()
+            if category not in CATEGORIES:
+                category = "other"
+        except (ValueError, KeyError, TypeError):
+            self.send_json(400, {"error": "invalid pin"})
+            return
+        pin = {
+            "id": uuid.uuid4().hex[:12],
+            "name": name,
+            "category": category,
+            "lng": lng,
+            "lat": lat,
+            "created": int(time.time()),
+        }
+        with PINS_LOCK:
+            pins = load_pins()
+            pins.append(pin)
+            save_pins(pins)
+        self.send_json(201, {"pin": pin})
+
+    def do_DELETE(self):
+        path = unquote(urlparse(self.path).path)
+        if not path.startswith("/api/pins/"):
+            self.send_error(404)
+            return
+        pin_id = path[len("/api/pins/"):]
+        with PINS_LOCK:
+            pins = load_pins()
+            kept = [p for p in pins if p.get("id") != pin_id]
+            if len(kept) == len(pins):
+                self.send_json(404, {"error": "no such pin"})
+                return
+            save_pins(kept)
+        self.send_json(200, {"deleted": pin_id})
 
 
 ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

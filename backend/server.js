@@ -81,7 +81,8 @@ function substitute(template, svc) {
     .replaceAll('{appDir}', appDir(svc.id))
     .replaceAll('{dataDir}', dataDir(svc.id))
     .replaceAll('{port}', String(svc.port))
-    .replaceAll('{host}', '127.0.0.1');
+    .replaceAll('{host}', '127.0.0.1')
+    .replaceAll('{baseDir}', BASE_DIR);
 }
 
 function pidAlive(pid) {

@@ -157,9 +157,9 @@
   "port": 8085,
   "healthPath": "/",
   "recipe": "recipes/install-maps.sh",
-  "startCommand": "python3 {appDir}/server.py {port} {appDir} {dataDir}",
+  "startCommand": "cp -f {baseDir}/services/maps/index.html {baseDir}/services/maps/server.py {appDir}/ 2>/dev/null; python3 {appDir}/server.py {port} {appDir} {dataDir}",
   "env": {},
-  "hint": "Pick your state at install; reinstall to change region. Map data \u00a9 OpenStreetMap contributors, via Protomaps.",
+  "hint": "Pick your state at install; reinstall to change region. Tap Add pin to save water, shelter and rally points on the phone. Map data \u00a9 OpenStreetMap contributors, via Protomaps.",
   "installOptions": [
    {
     "id": "alabama",

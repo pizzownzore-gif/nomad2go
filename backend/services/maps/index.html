@@ -5,11 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>N.O.M.A.D. 2 Go — Offline Maps</title>
 <link rel="stylesheet" href="maplibre-gl.css">
-<style>html,body,#map{margin:0;height:100%}#note{position:absolute;z-index:2;left:8px;bottom:8px;background:rgba(255,255,255,.85);padding:4px 8px;font:12px system-ui;border-radius:6px}</style>
+<style>
+html,body,#map{margin:0;height:100%}
+#note{position:absolute;z-index:2;left:8px;bottom:8px;background:rgba(255,255,255,.85);padding:4px 8px;font:12px system-ui;border-radius:6px}
+#pins-bar{position:absolute;z-index:3;left:8px;top:8px;display:flex;gap:6px;font:14px system-ui}
+#pins-bar button{border:0;border-radius:8px;padding:9px 12px;background:#1c2733;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
+#pins-bar button.active{background:#b7791f}
+#pins-list{position:absolute;z-index:3;left:8px;top:54px;max-height:60%;overflow:auto;background:rgba(255,255,255,.96);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.35);font:14px system-ui;min-width:190px;display:none}
+#pins-list div{padding:9px 12px;border-bottom:1px solid #e3e3e3;cursor:pointer}
+#pins-list div:last-child{border-bottom:0}
+.pin-dot{width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);cursor:pointer}
+.pin-form{font:14px system-ui;min-width:180px}
+.pin-form input,.pin-form select{width:100%;box-sizing:border-box;margin:4px 0 8px;padding:7px;border:1px solid #bbb;border-radius:6px}
+.pin-form button{border:0;border-radius:6px;padding:8px 12px;background:#1c2733;color:#fff;cursor:pointer}
+.pin-form button.danger{background:#a33}
+</style>
 </head>
 <body>
 <div id="map"></div>
 <div id="note">Offline map — © OpenStreetMap contributors</div>
+<div id="pins-bar">
+  <button id="add-pin" type="button">📍 Add pin</button>
+  <button id="list-pins" type="button">Pins</button>
+</div>
+<div id="pins-list"></div>
 <script src="maplibre-gl.js"></script>
 <script src="pmtiles.js"></script>
 <script>
@@ -59,6 +78,110 @@ map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: true }));
 new pmtiles.PMTiles(location.origin + '/data/map.pmtiles').getHeader().then(function (h) {
   map.fitBounds([[h.minLon, h.minLat], [h.maxLon, h.maxLat]], { padding: 10 });
 }).catch(function () {});
+
+// --- Map pins (saved on the phone via /api/pins) ---
+var PIN_COLORS = { water: '#2470c9', shelter: '#2e8b57', rally: '#c0392b', home: '#7d3c98', other: '#555555' };
+var pins = [];
+var pinMarkers = {};
+var addingPin = false;
+
+function pinElement(category) {
+  var el = document.createElement('div');
+  el.className = 'pin-dot';
+  el.style.background = PIN_COLORS[category] || PIN_COLORS.other;
+  return el;
+}
+
+function esc(t) {
+  return String(t).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function renderPins() {
+  Object.keys(pinMarkers).forEach(function (id) { pinMarkers[id].remove(); });
+  pinMarkers = {};
+  pins.forEach(function (pin) {
+    var popup = new maplibregl.Popup({ offset: 14 }).setHTML(
+      '<div class="pin-form"><strong>' + esc(pin.name) + '</strong><br>' +
+      esc(pin.category) + ' · ' + pin.lat.toFixed(5) + ', ' + pin.lng.toFixed(5) +
+      '<br><br><button class="danger" data-del="' + pin.id + '">Delete pin</button></div>');
+    popup.on('open', function () {
+      var btn = popup.getElement().querySelector('[data-del]');
+      if (btn) btn.onclick = function () { deletePin(pin.id); popup.remove(); };
+    });
+    pinMarkers[pin.id] = new maplibregl.Marker({ element: pinElement(pin.category) })
+      .setLngLat([pin.lng, pin.lat]).setPopup(popup).addTo(map);
+  });
+  var list = document.getElementById('pins-list');
+  list.innerHTML = pins.length ? '' : '<div>No pins yet — tap Add pin, then tap the map.</div>';
+  pins.forEach(function (pin) {
+    var row = document.createElement('div');
+    row.textContent = '📍 ' + pin.name + ' (' + pin.category + ')';
+    row.onclick = function () {
+      list.style.display = 'none';
+      map.flyTo({ center: [pin.lng, pin.lat], zoom: Math.max(map.getZoom(), 13) });
+      pinMarkers[pin.id].togglePopup();
+    };
+    list.appendChild(row);
+  });
+}
+
+function loadPins() {
+  fetch('/api/pins').then(function (r) { return r.json(); }).then(function (d) {
+    pins = d.pins || [];
+    renderPins();
+  }).catch(function () {});
+}
+
+function deletePin(id) {
+  fetch('/api/pins/' + id, { method: 'DELETE' }).then(function () {
+    pins = pins.filter(function (p) { return p.id !== id; });
+    renderPins();
+  }).catch(function () {});
+}
+
+var addBtn = document.getElementById('add-pin');
+addBtn.onclick = function () {
+  addingPin = !addingPin;
+  addBtn.classList.toggle('active', addingPin);
+  addBtn.textContent = addingPin ? 'Tap the map…' : '📍 Add pin';
+};
+document.getElementById('list-pins').onclick = function () {
+  var list = document.getElementById('pins-list');
+  list.style.display = list.style.display === 'block' ? 'none' : 'block';
+};
+
+map.on('click', function (e) {
+  if (!addingPin) return;
+  addingPin = false;
+  addBtn.classList.remove('active');
+  addBtn.textContent = '📍 Add pin';
+  var lng = e.lngLat.lng, lat = e.lngLat.lat;
+  var form = document.createElement('div');
+  form.className = 'pin-form';
+  form.innerHTML = '<strong>New pin</strong>' +
+    '<input id="pin-name" placeholder="Name (e.g. Creek water)">' +
+    '<select id="pin-cat">' +
+    '<option value="water">Water</option><option value="shelter">Shelter</option>' +
+    '<option value="rally">Rally point</option><option value="home">Home</option>' +
+    '<option value="other" selected>Other</option></select>' +
+    '<button id="pin-save">Save pin</button>';
+  var popup = new maplibregl.Popup({ offset: 14 }).setDOMContent(form).setLngLat([lng, lat]).addTo(map);
+  form.querySelector('#pin-save').onclick = function () {
+    var body = {
+      name: form.querySelector('#pin-name').value.trim() || 'Pin',
+      category: form.querySelector('#pin-cat').value,
+      lng: lng, lat: lat
+    };
+    fetch('/api/pins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (d.pin) { pins.push(d.pin); renderPins(); } popup.remove(); })
+      .catch(function () { popup.remove(); });
+  };
+});
+
+loadPins();
 </script>
 </body>
 </html>
