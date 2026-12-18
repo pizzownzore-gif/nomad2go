@@ -160,4 +160,5 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {"deleted": pin_id})
 
 
-ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+HOST = sys.argv[4] if len(sys.argv) > 4 else "127.0.0.1"
+ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

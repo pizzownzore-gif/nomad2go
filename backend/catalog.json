@@ -157,7 +157,7 @@
   "port": 8085,
   "healthPath": "/",
   "recipe": "recipes/install-maps.sh",
-  "startCommand": "cp -f {baseDir}/services/maps/index.html {baseDir}/services/maps/server.py {appDir}/ 2>/dev/null; python3 {appDir}/server.py {port} {appDir} {dataDir}",
+  "startCommand": "cp -f {baseDir}/services/maps/index.html {baseDir}/services/maps/server.py {appDir}/ 2>/dev/null; python3 {appDir}/server.py {port} {appDir} {dataDir} {host}",
   "env": {},
   "hint": "Pick your state at install; reinstall to change region. Tap Add pin to save water, shelter and rally points on the phone. Map data \u00a9 OpenStreetMap contributors, via Protomaps.",
   "installOptions": [
@@ -712,7 +712,7 @@
   "port": 8086,
   "healthPath": "/",
   "recipe": "recipes/install-drugref.sh",
-  "startCommand": "python3 {appDir}/app.py {port} {dataDir}",
+  "startCommand": "cp -f {baseDir}/services/drugref/app.py {appDir}/ 2>/dev/null; python3 {appDir}/app.py {port} {dataDir} {host}",
   "env": {},
   "hint": "Informational only, not medical advice. Data: openFDA (CC0). First install downloads ~1.9 GB on Wi-Fi.",
   "installOptions": [

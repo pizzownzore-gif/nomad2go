@@ -293,6 +293,8 @@ var logCache = {};        // elementId -> last log text (survives re-render)
 var logScroll = {};       // elementId -> { top, atBottom } (survives re-render)
 var openPicker = null;    // { id, selected } while install options are shown
 var lastServices = [];
+var isLocalUser = true;
+var sharedMode = false;
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -437,7 +439,16 @@ function cardHtml(svc) {
     buttons += '<a class="btn" href="' + esc(svc.externalLink.url) +
       '" target="_blank" rel="noopener">' + esc(svc.externalLink.label) + '</a>';
   }
+  if (svc.installed && isLocalUser) {
+    buttons += '<button data-action="share" data-id="' + svc.id + '">' +
+      (svc.share ? '🌐 Shared' : '🔒 Private') + '</button>';
+  }
   buttons += '<button data-action="toggle-logs" data-id="' + svc.id + '">Logs</button>';
+  if (!isLocalUser) {
+    buttons = (svc.running && svc.sharedNow)
+      ? '<a class="btn primary" href="' + esc(svc.url) + '" target="_blank" rel="noopener">Open</a>'
+      : '<span class="hint">Not shared — ask the phone owner to start/share it.</span>';
+  }
   if (svc.lastError && !svc.installing) {
     buttons += '<button data-action="toggle-install-log" data-id="' + svc.id + '">Install log</button>';
   }
@@ -446,6 +457,7 @@ function cardHtml(svc) {
     '<span>' + esc(statusText(svc)) + '</span>' +
     '<span>data ' + humanBytes(svc.dataBytes) + '</span>';
   if (svc.running) meta += '<span>up ' + humanUptime(svc.uptimeSec) + '</span>';
+  if (svc.sharedNow) meta += '<span>🌐 on network</span>';
 
   var html = '<article class="card" id="card-' + svc.id + '">' +
     '<div class="card-top"><div class="dot ' + statusDot(svc) + '"></div>' +
@@ -528,7 +540,18 @@ function renderSystem(sys) {
     ? Math.round(100 * (1 - sys.diskFreeBytes / sys.diskTotalBytes)) : 0;
   var memUsedPct = sys.memTotalBytes
     ? Math.round(100 * (1 - sys.memFreeBytes / sys.memTotalBytes)) : 0;
-  document.getElementById('system').innerHTML =
+  isLocalUser = !!sys.local;
+  sharedMode = !!sys.shared;
+  var sharedBanner = '';
+  if (sys.shared) {
+    var addrs = (sys.lanAddresses || []).map(function (a) {
+      return 'http://' + a + ':' + sys.port + '/';
+    }).join('  ');
+    sharedBanner = '<div class="row"><span>🌐 <strong>Shared mode</strong> — other devices on this network can open: <strong>' +
+      esc(addrs || ('this phone\'s IP:' + sys.port)) + '</strong></span></div>' +
+      '<div class="row"><span>Controls stay on this phone. Services marked 🔒 Private (notes by default) are not visible to others.</span></div>';
+  }
+  document.getElementById('system').innerHTML = sharedBanner +
     '<div class="row"><span>Storage: ' + humanBytes(sys.diskFreeBytes) +
     ' free of ' + humanBytes(sys.diskTotalBytes) + '</span>' +
     '<span>RAM: ' + humanBytes(sys.memFreeBytes) + ' free of ' +
@@ -574,8 +597,8 @@ function poll() {
     .then(function (results) {
       document.getElementById('banner').style.display = 'none';
       lastServices = results[0];
-      if (!openPicker) renderServices(results[0]);
       renderSystem(results[1]);
+      if (!openPicker) renderServices(results[0]);
     })
     .catch(function () {
       document.getElementById('banner').style.display = 'block';
@@ -625,6 +648,18 @@ document.getElementById('cards').addEventListener('click', function (event) {
       renderServices(lastServices);
       return;
     }
+  }
+
+  if (action === 'share') {
+    var svc2 = lastServices.filter(function (x) { return x.id === id; })[0];
+    var turnOn = !(svc2 && svc2.share);
+    if (turnOn && id === 'flatnotes' &&
+        !confirm('Share your notes on the network? Notes have no password — anyone on this Wi-Fi/hotspot could read and edit them while shared mode is on.')) return;
+    btn.disabled = true;
+    post('/api/services/' + id + '/share', { shared: turnOn })
+      .then(function () { poll(); })
+      .catch(function (err) { btn.disabled = false; alert(err.message); poll(); });
+    return;
   }
 
   btn.disabled = true;

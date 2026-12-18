@@ -97,4 +97,5 @@ class Handler(BaseHTTPRequestHandler):
         self.send_html(f"<p class=small>{count:,} FDA labels on this device, fully offline.</p>")
 
 
-ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+HOST = sys.argv[3] if len(sys.argv) > 3 else "127.0.0.1"
+ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

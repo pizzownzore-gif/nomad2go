@@ -6,9 +6,11 @@
  * No Docker, no systemd, no npm dependencies — services run as plain
  * processes managed through pidfiles.
  *
- * Binds 127.0.0.1:8080 by default (override with POCKET_HOST/POCKET_PORT).
- * There is no authentication, same as real NOMAD: keep it on localhost,
- * or expose it on your LAN at your own risk.
+ * Binds 127.0.0.1:8080 by default (local-only). Started with
+ * NOMAD_SHARED=1 (the app's "Start in shared mode"), it binds 0.0.0.0
+ * so other devices on the network can use the services; control
+ * actions (install/start/stop/share) stay local-only either way, and
+ * each service has its own share toggle (notes default to unshared).
  */
 'use strict';
 
@@ -19,7 +21,8 @@ const os = require('os');
 const { spawn, execFile } = require('child_process');
 
 const BASE_DIR = __dirname;
-const HOST = '127.0.0.1'; // local only — dashboard controls the backend on-device
+const SHARED = process.env.NOMAD_SHARED === '1';
+const HOST = SHARED ? '0.0.0.0' : '127.0.0.1';
 const PORT = parseInt(process.env.POCKET_PORT || '8080', 10);
 const CATALOG_PATH = process.env.POCKET_CATALOG || path.join(BASE_DIR, 'catalog.json');
 const INDEX_PATH = path.join(BASE_DIR, 'public', 'index.html');
@@ -76,13 +79,33 @@ function pidFile(id) { return path.join(RUN_DIR, id + '.pid'); }
 function logFile(id) { return path.join(LOGS_DIR, id + '.log'); }
 function installLogFile(id) { return path.join(LOGS_DIR, id + '-install.log'); }
 
+function serviceShared(svc) {
+  const st = svcState(svc.id);
+  if (typeof st.share === 'boolean') return st.share;
+  return svc.id !== 'flatnotes'; // notes have no auth: unshared unless opted in
+}
+
+function serviceHost(svc) {
+  return SHARED && serviceShared(svc) ? '0.0.0.0' : '127.0.0.1';
+}
+
 function substitute(template, svc) {
   return String(template)
     .replaceAll('{appDir}', appDir(svc.id))
     .replaceAll('{dataDir}', dataDir(svc.id))
     .replaceAll('{port}', String(svc.port))
-    .replaceAll('{host}', '127.0.0.1')
+    .replaceAll('{host}', serviceHost(svc))
     .replaceAll('{baseDir}', BASE_DIR);
+}
+
+function lanAddresses() {
+  const out = [];
+  for (const ifaces of Object.values(os.networkInterfaces())) {
+    for (const iface of ifaces || []) {
+      if (iface.family === 'IPv4' && !iface.internal) out.push(iface.address);
+    }
+  }
+  return out;
 }
 
 function pidAlive(pid) {
@@ -467,7 +490,7 @@ async function stopService(svc) {
 
 // ------------------------------------------------------------------- API
 
-async function serviceStatus(svc) {
+async function serviceStatus(svc, reqHost) {
   const st = svcState(svc.id);
   const pid = runningPid(svc.id);
   const job = installJobs.get(svc.id);
@@ -481,7 +504,9 @@ async function serviceStatus(svc) {
     name: svc.name,
     tagline: svc.tagline || '',
     port: svc.port,
-    url: `http://127.0.0.1:${svc.port}/`,
+    url: `http://${reqHost || '127.0.0.1'}:${svc.port}/`,
+    share: serviceShared(svc),
+    sharedNow: SHARED && serviceShared(svc),
     installed: !!st.installed,
     running: !!pid,
     healthy,
@@ -533,6 +558,9 @@ function systemInfo() {
     diskTotalBytes: diskTotal,
     diskFreeBytes: diskFree,
     nodeVersion: process.version,
+    shared: SHARED,
+    lanAddresses: lanAddresses(),
+    port: PORT,
   };
 }
 
@@ -616,12 +644,14 @@ async function handle(req, res) {
   }
 
   if (req.method === 'GET' && pathname === '/api/services') {
-    const list = await Promise.all(catalog.map(serviceStatus));
+    const reqHost = (req.headers.host || '127.0.0.1').split(':')[0];
+    const list = await Promise.all(catalog.map((svc) => serviceStatus(svc, reqHost)));
     sendJson(res, 200, list);
     return;
   }
 
   if (req.method === 'POST' && pathname === '/api/shutdown') {
+    if (!isLocal) { sendJson(res, 403, { error: 'controls are local-only' }); return; }
     // Full shutdown: stop every running service, then exit the backend.
     sendJson(res, 200, { shuttingDown: true });
     setTimeout(async () => {
@@ -634,11 +664,11 @@ async function handle(req, res) {
   }
 
   if (req.method === 'GET' && pathname === '/api/system') {
-    sendJson(res, 200, systemInfo());
+    sendJson(res, 200, { ...systemInfo(), local: isLocal });
     return;
   }
 
-  const match = pathname.match(/^\/api\/services\/([^/]+)\/(install|install-log|start|stop|restart|logs|pull)$/);
+  const match = pathname.match(/^\/api\/services\/([^/]+)\/(install|install-log|start|stop|restart|logs|pull|share)$/);
   if (match) {
     // The id is only ever looked up in the catalog — never used as a path
     // or command directly, so there is no traversal/injection surface.
@@ -646,6 +676,25 @@ async function handle(req, res) {
     const action = match[2];
     if (!svc) {
       sendJson(res, 404, { error: `unknown service: ${match[1]}` });
+      return;
+    }
+
+    if (!isLocal && (req.method === 'POST' || action === 'logs' || action === 'install-log')) {
+      sendJson(res, 403, { error: 'controls are local-only — use the phone to change things' });
+      return;
+    }
+
+    if (req.method === 'POST' && action === 'share') {
+      const st = svcState(svc.id);
+      st.share = !!(body && body.shared);
+      saveState();
+      let restarted = false;
+      if (runningPid(svc.id)) {
+        await stopService(svc);
+        startService(svc);
+        restarted = true;
+      }
+      sendJson(res, 200, { ok: true, share: st.share, sharedNow: SHARED && st.share, restarted });
       return;
     }
 

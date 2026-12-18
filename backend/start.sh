@@ -8,4 +8,5 @@ if pkill -f "node server.js" 2>/dev/null; then
   echo "Stopped the dashboard that was already running."
   sleep 1
 fi
+if [ "$1" = "shared" ]; then export NOMAD_SHARED=1; echo "Shared mode: dashboard + shared services visible on the network."; fi
 exec node server.js
