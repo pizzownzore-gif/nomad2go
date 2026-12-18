@@ -8,7 +8,7 @@
 set -e
 
 REPO="https://raw.githubusercontent.com/pizzownzore-gif/nomad2go/main"
-APK="pocket-nomad-dashboard-2.5.2.apk"
+APK="nomad2go-dashboard-2.5.3.apk"
 
 echo "==============================================="
 echo "  N.O.M.A.D. 2 Go installer"
