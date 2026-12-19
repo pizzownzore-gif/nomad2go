@@ -13,6 +13,19 @@
   "autostart": true
  },
  {
+  "id": "chat",
+  "name": "Local Chat",
+  "tagline": "Chat with people on your local network \u2014 hosted on this phone, works offline",
+  "port": 8091,
+  "healthPath": "/",
+  "recipe": "recipes/install-chat.sh",
+  "startCommand": "mkdir -p {appDir} {dataDir}; cp -f {baseDir}/services/chat/server.py {appDir}/ 2>/dev/null; python3 {appDir}/server.py {port} {appDir} {dataDir} {host}",
+  "env": {},
+  "hint": "Preloaded and ready \u2014 no download, no account. Pick a display name and chat. Start the backend in shared mode and others on your Wi-Fi or hotspot can join from the dashboard; local mode is just this phone. History stays on the phone.",
+  "preinstalled": true,
+  "autostart": true
+ },
+ {
   "env": {},
   "healthPath": "/",
   "hint": "Add .zim files to data/kiwix, then restart.",

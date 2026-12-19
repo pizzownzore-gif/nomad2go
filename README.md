@@ -65,7 +65,7 @@ button top-right to switch):
    ```
 
 4. When the installer asks, accept the N.O.M.A.D. 2 Go app install.
-5. Open the **N.O.M.A.D. 2 Go** app. **Survival Guides** are preloaded
+5. Open the **N.O.M.A.D. 2 Go** app. **Survival Guides** and **Local Chat** are preloaded
    and ready immediately; install the other services you want from
    their cards (Wikipedia, Ollama AI, maps, …).
 
@@ -117,6 +117,9 @@ other devices should open, like `http://192.168.1.50:8080/`.
 - Each service card has a **🌐 Shared / 🔒 Private** toggle.
   Notes (flatnotes) start Private even in shared mode, because
   flatnotes has no password — turning its sharing on asks first.
+- **Local Chat** is a LAN-only chat room hosted on the phone: in
+  shared mode anyone on the network can open it from the dashboard,
+  pick a display name, and chat — fully offline, no accounts.
 - Other devices get a read-only dashboard: they can open and use
   shared services, but install/start/stop controls only work from
   the phone itself.
