@@ -119,11 +119,18 @@ other devices should open, like `http://192.168.1.50:8080/`.
   flatnotes has no password — turning its sharing on asks first.
 - **Local Chat** is a LAN-only chat room hosted on the phone: in
   shared mode anyone on the network can open it from the dashboard
-  and chat — fully offline. Create an account (username + password,
-  stored hashed on the host phone) to be the same person with the
-  same private chats on every device, or continue as a guest;
-  duplicate guest names get numbered (Donald, Donald#2). Tap a
-  person's name for a private chat that only the two of you see.
+  — fully offline. An account is required (no guests): create one
+  (username + password, stored hashed on the host phone) and you're
+  the same person with the same private chats on every device.
+  Tap a person's name for a private chat that only the two of you
+  see. The **first account created is the admin** — the host owner
+  should register first — and gets a Manage panel to remove
+  accounts, reset forgotten passwords, clear history, or factory
+  reset the whole chat (all accounts + history wiped, next account
+  created becomes admin). Lost the admin password? Inside Debian
+  on the host phone, create an empty `~/pocket-nomad/data/chat/RESET_CHAT`
+  file and restart chat — or stop chat, delete the contents of
+  `~/pocket-nomad/data/chat/`, and start it again.
   Forgot a password? There's no email reset offline — the host
   owner can reset accounts in the chat data folder.
 - Other devices get a read-only dashboard: they can open and use

@@ -5,32 +5,41 @@ Usage: server.py <port> <app_dir> <data_dir> [host]
 
 Local network only by design: no internet calls, no external
 resources. In shared mode other devices on the network can open this
-card from the dashboard and join; in local mode it is just the phone
-itself. History is an append-only JSONL file in data_dir, so it
-survives backend updates. Live updates use Server-Sent Events; the
-page falls back to polling if SSE fails.
+card from the dashboard; in local mode it is just the phone itself.
+History is an append-only JSONL file in data_dir, so it survives
+backend updates. Live updates use Server-Sent Events; the page falls
+back to polling if SSE fails.
 
-Two kinds of identity:
-- Accounts: username + password, stored on the host (salted
-  pbkdf2 hash, never plaintext). Identity id is
-  "account_<username>", stable across browsers/devices — log in on
-  the tablet and you are the same person, same private threads.
-  Claiming an account identity (posting, presence, fetching your
-  DMs) requires a valid session token, so nobody can impersonate
-  an account by guessing its id. No email recovery (offline home
-  chat): the host owner can reset an account by editing or deleting
-  accounts.json in data_dir.
-- Guests: zero-friction visitors. Identity is a random per-browser
-  client ID (localStorage) — the closest thing to a device ID a web
-  page can have, since pages cannot read hardware IDs.
+Accounts only — no guest chat. Username + password, stored on the
+host as a salted pbkdf2 hash (never plaintext). Identity id is
+"account_<username>", stable across browsers/devices: log in on the
+tablet and you are the same person, same private threads. Every
+chat endpoint (posting, presence, reading public or private
+messages, the SSE stream) requires a valid session token.
 
-The server is the authority on names: the registry in data_dir maps
-each identity id to a unique display name. Account usernames are
-unique, so they never get numbered; guest duplicates do (Donald,
-Donald#2, ...), and guest renames take effect everywhere, including
-old messages. A message with a `to` id is a private DM: the server
-only ever sends it to the sender and the recipient (filtered in
-both GET /api/messages and the SSE stream).
+The FIRST account ever registered is the admin (the host owner
+should register first). The admin gets a Manage panel: list
+accounts, delete accounts, reset forgotten passwords, and clear
+history. Messages from deleted accounts stay in history under
+their username, and the other party can still read those private
+threads; a deleted username that later re-registers is a fresh
+account and does not inherit the old threads.
+
+Factory reset: the admin can wipe accounts, sessions, identities
+and all history from the Manage panel (type-to-confirm), returning
+chat to first-run state — the next registered account is admin.
+Lost-admin escape hatch for the host owner: create an empty file
+named RESET_CHAT in the chat data dir (on-phone, inside Debian:
+~/pocket-nomad/data/chat/RESET_CHAT) and restart chat — at startup
+everything is wiped and the flag removed. Equivalently, stop chat
+and delete the contents of ~/pocket-nomad/data/chat/, then start
+it again.
+
+Legacy guest messages from before accounts-only remain in history
+showing their stored names, but guests can no longer post or read.
+A message with a `to` id is a private DM: the server only ever
+sends it to the sender and the recipient (filtered in both
+GET /api/messages and the SSE stream).
 """
 import hashlib
 import hmac
@@ -53,6 +62,7 @@ MESSAGES_FILE = os.path.join(DATA_DIR, "messages.jsonl")
 IDENTITIES_FILE = os.path.join(DATA_DIR, "identities.json")
 ACCOUNTS_FILE = os.path.join(DATA_DIR, "accounts.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
+RESET_FLAG = os.path.join(DATA_DIR, "RESET_CHAT")
 
 MAX_NAME = 40
 MAX_TEXT = 2000
@@ -73,7 +83,7 @@ NEXT_ID = 1
 SUBSCRIBERS = {}          # queue.Queue -> client id (or None) per SSE conn
 PRESENCE = {}             # identity id -> {id, name, displayName, lastSeen}
 IDENTITIES = {}           # identity id -> {name, displayName, firstSeen, lastSeen}
-ACCOUNTS = {}             # username.lower() -> {username, salt, hash, iterations, created}
+ACCOUNTS = {}             # username.lower() -> {username, salt, hash, iterations, created, lastLogin, admin}
 SESSIONS = {}             # sha256(token) -> {user: username.lower(), expires}
 
 
@@ -200,6 +210,14 @@ def load_accounts():
         if isinstance(data, dict):
             dest.update({k: v for k, v in data.items()
                          if isinstance(v, dict)})
+    # Migration: accounts created before the admin flag existed —
+    # the earliest-created account is the admin.
+    if ACCOUNTS and not any(r.get("admin") for r in ACCOUNTS.values()):
+        first = min(ACCOUNTS,
+                    key=lambda k: float(ACCOUNTS[k].get("created") or 0))
+        ACCOUNTS[first]["admin"] = True
+        with LOCK:
+            save_json(ACCOUNTS_FILE, ACCOUNTS)
     now = time.time()
     expired = [t for t, s in SESSIONS.items()
                if float(s.get("expires") or 0) < now]
@@ -212,8 +230,8 @@ def load_accounts():
 
 def ensure_account_identity(username_lower):
     """Put the account in the name registry under its plain username.
-    Accounts win name clashes: a guest holding that exact display
-    name gets renumbered (Donald -> Donald#2). Caller must NOT hold
+    Legacy guest identities holding that exact display name get
+    renumbered (Donald -> Donald#2) so history stays unambiguous. Caller must NOT hold
     LOCK (register_identity takes it)."""
     username = ACCOUNTS[username_lower]["username"]
     aid = account_id(username_lower)
@@ -241,10 +259,14 @@ def create_account(username, password):
             return "that username is taken — try logging in, " \
                    "or pick another", None
         salt = secrets.token_hex(16)
+        now = time.time()
         ACCOUNTS[lower] = {
             "username": username, "salt": salt,
             "hash": hash_password(password, salt, PBKDF2_ITERATIONS),
-            "iterations": PBKDF2_ITERATIONS, "created": time.time()}
+            "iterations": PBKDF2_ITERATIONS, "created": now,
+            "lastLogin": now,
+            # First account ever registered = admin (host owner).
+            "admin": not ACCOUNTS}
         save_json(ACCOUNTS_FILE, ACCOUNTS)
     ensure_account_identity(lower)
     return None, lower
@@ -296,12 +318,14 @@ def drop_session(token):
             save_json(SESSIONS_FILE, SESSIONS)
 
 
-def authorized_for(identity_id, token):
-    """Guests are self-asserted device ids; claiming an account
-    identity requires that account's session token."""
-    if not is_account_id(identity_id):
-        return True
-    return session_user(token) == identity_id[len(ACCOUNT_PREFIX):]
+def authenticated_user(token):
+    """username_lower for a valid token whose account still exists."""
+    lower = session_user(token)
+    return lower if lower and lower in ACCOUNTS else None
+
+
+def is_admin(lower):
+    return bool(lower and ACCOUNTS.get(lower, {}).get("admin"))
 
 
 def resolved(msg):
@@ -372,24 +396,20 @@ def presence_list():
 
 
 def touch_presence(client_id, name=""):
-    if not client_id:
+    if not is_account_id(client_id):
+        return
+    lower = client_id[len(ACCOUNT_PREFIX):]
+    if lower not in ACCOUNTS:
         return
     if client_id not in IDENTITIES:
-        lower = client_id[len(ACCOUNT_PREFIX):] \
-            if is_account_id(client_id) else None
-        if lower and lower in ACCOUNTS:
-            ensure_account_identity(lower)
-        else:
-            register_identity(client_id,
-                              clean_base_name(name)[:MAX_NAME] or "Guest")
-    disp = display_name(client_id, "Guest")
+        ensure_account_identity(lower)
+    disp = display_name(client_id, ACCOUNTS[lower]["username"])
     with LOCK:
         PRESENCE[client_id] = {"id": client_id, "name": disp,
                                "displayName": disp,
                                "lastSeen": time.time()}
         if client_id in IDENTITIES:
             IDENTITIES[client_id]["lastSeen"] = time.time()
-
 
 def add_message(name, text, from_id=None, to=None):
     global NEXT_ID
@@ -423,6 +443,92 @@ def add_message(name, text, from_id=None, to=None):
         except queue.Full:
             pass
     return out
+
+
+def broadcast_clear(scope):
+    """Tell connected pages to drop cleared messages from view."""
+    with LOCK:
+        subs = list(SUBSCRIBERS)
+    for q in subs:
+        try:
+            q.put_nowait({"type": "clear", "scope": scope})
+        except queue.Full:
+            pass
+
+
+def rewrite_history_file():
+    """Rewrite messages.jsonl from in-memory MESSAGES.
+    Caller must hold LOCK."""
+    prune_file()
+
+
+def admin_delete_account(lower):
+    """Remove account + sessions. Their messages stay in history
+    under their username, re-keyed to a deleted_<name>_<ts> id so a
+    later re-registration of the same username does not inherit
+    the old private threads. Caller must NOT hold LOCK."""
+    aid = account_id(lower)
+    username = ACCOUNTS[lower]["username"]
+    dead_id = f"deleted_{lower}_{int(time.time())}"[:64]
+    with LOCK:
+        ACCOUNTS.pop(lower, None)
+        save_json(ACCOUNTS_FILE, ACCOUNTS)
+        dead = [t for t, rec in SESSIONS.items()
+                if rec.get("user") == lower]
+        for t in dead:
+            del SESSIONS[t]
+        if dead:
+            save_json(SESSIONS_FILE, SESSIONS)
+        PRESENCE.pop(aid, None)
+        for m in MESSAGES:
+            if m.get("fromId") == aid:
+                m["fromId"] = dead_id
+            if m.get("to") == aid:
+                m["to"] = dead_id
+        rewrite_history_file()
+        IDENTITIES.pop(aid, None)
+        IDENTITIES[dead_id] = {
+            "name": username, "displayName": username,
+            "firstSeen": time.time(), "lastSeen": time.time()}
+        save_identities()
+
+
+def wipe_all_files():
+    for path in (ACCOUNTS_FILE, SESSIONS_FILE, IDENTITIES_FILE,
+                 MESSAGES_FILE):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def factory_reset():
+    """Wipe accounts, sessions, identities, presence and all
+    history — back to first-run state. Next registered account
+    becomes admin. Caller must NOT hold LOCK."""
+    global NEXT_ID
+    with LOCK:
+        ACCOUNTS.clear()
+        SESSIONS.clear()
+        IDENTITIES.clear()
+        PRESENCE.clear()
+        MESSAGES.clear()
+        NEXT_ID = 1
+        wipe_all_files()
+    broadcast_clear("all")
+
+
+def check_reset_flag():
+    """Host escape hatch: RESET_CHAT file in data_dir at startup
+    wipes everything (lost admin password) and is removed."""
+    if os.path.exists(RESET_FLAG):
+        wipe_all_files()
+        try:
+            os.remove(RESET_FLAG)
+        except OSError:
+            pass
+        print("RESET_CHAT flag found — chat wiped to first-run state",
+              flush=True)
 
 
 PAGE = """<!DOCTYPE html>
@@ -500,24 +606,35 @@ flex-wrap:wrap}
 #namebar input{flex:1;min-width:160px;padding:12px;font-size:1.05rem;
 border-radius:10px;border:1px solid var(--border);
 background:var(--card);color:var(--text);min-height:48px}
+#manage{padding:12px 14px;border-bottom:1px solid var(--border);
+overflow-y:auto}
+.acctrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+background:var(--card);border:1px solid var(--border);
+border-radius:12px;padding:10px 12px;margin:0 0 8px}
+.acctrow .nm{font-weight:700}
+.acctrow .meta{color:var(--muted);font-size:.85rem;flex:1;
+min-width:140px}
+.acctrow button{min-height:40px;padding:6px 12px;font-size:.95rem}
+.danger{border-color:#8a3a3a;color:#ff9a9a}
 .hidden{display:none!important}
 .err{color:#ff7a7a;font-size:.9rem;padding:0 14px}
 </style></head><body>
 <header><h1>💬 Local Chat</h1>
-<button id="changename" title="Change your display name">👤</button>
+<button id="managebtn" class="hidden" title="Manage accounts">🛠️ Manage</button>
+<button id="changename" title="Your account">👤</button>
 <button id="theme" title="Toggle Pip-Boy theme">☢️</button></header>
 <div id="about">Local network chat, hosted on this phone — works
-fully offline. In shared mode, others on this network can join from
-the dashboard. Create an account (username + password, stored on
-this phone) to be the same person on every device, or continue as a
-guest. Tap a person's name for a private chat: only the two of you
-see it.</div>
+fully offline. An account is required: log in or create one
+(username + password, stored on this phone) and you're the same
+person with the same private chats on every device. The first
+account created is the admin. Tap a person's name for a private
+chat: only the two of you see it.</div>
 <div id="notice" class="hidden" style="padding:8px 14px;
 border-bottom:1px solid var(--border);color:var(--accent)"></div>
 <div id="namebar" class="hidden">
  <div id="welcome" class="hidden" style="width:100%">
-  <p style="margin:0 0 10px">👋 Welcome! Log in, create an account,
-  or continue as a guest.</p>
+  <p style="margin:0 0 10px">👋 Welcome! Log in or create an
+  account to chat.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
    <input id="username" maxlength="30" placeholder="Username"
     autocomplete="username">
@@ -527,17 +644,8 @@ border-bottom:1px solid var(--border);color:var(--accent)"></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
    <button id="login">Log in</button>
    <button id="register">Create account</button>
-   <button id="asguest">Continue as guest</button>
   </div>
   <p id="autherr" class="err hidden" style="padding:8px 0 0"></p>
- </div>
- <div id="guestname" class="hidden" style="display:flex;gap:8px;
-  flex-wrap:wrap;align-items:center;width:100%">
-  <span>Guest name:</span>
-  <input id="name" maxlength="40" placeholder="e.g. Donald"
-   autocomplete="off">
-  <button id="savename">Join chat</button>
-  <button id="guestlogin">Use an account instead</button>
  </div>
  <div id="accountmenu" class="hidden" style="width:100%">
   <p id="whoami" style="margin:0 0 10px"></p>
@@ -547,6 +655,28 @@ border-bottom:1px solid var(--border);color:var(--accent)"></div>
    <button id="closemenu">Close</button>
   </div>
  </div>
+</div>
+<div id="manage" class="hidden">
+ <h2 style="margin:0 0 4px;font-size:1.1rem">🛠️ Manage chat</h2>
+ <p style="margin:0 0 12px;color:var(--muted);font-size:.9rem">
+ You're the admin (first account on this host). Remove accounts,
+ reset forgotten passwords, or clear history.</p>
+ <div id="acctlist"></div>
+ <div class="sect">History</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap">
+  <button id="clearpublic" class="danger">Clear public messages</button>
+  <button id="clearall" class="danger">Clear everything (incl. private)</button>
+ </div>
+ <div class="sect">Danger zone</div>
+ <button id="factoryreset" class="danger">Factory reset chat</button>
+ <p style="color:var(--muted);font-size:.85rem;margin:8px 0 0">
+ Wipes ALL accounts and history — back to first-run, next account
+ created becomes admin. Lost the admin password? On the host
+ phone, inside Debian, create an empty file
+ ~/pocket-nomad/data/chat/RESET_CHAT and restart chat (or stop
+ chat, delete the contents of ~/pocket-nomad/data/chat/, and start
+ it again).</p>
+ <p id="manageerr" class="err hidden" style="padding:8px 0 0"></p>
 </div>
 <div id="presence">Connecting…</div>
 <div id="tabs">
@@ -573,23 +703,17 @@ if((localStorage.getItem('chat-theme')||
 $('theme').onclick=()=>{document.body.classList.toggle('pip');
  localStorage.setItem('chat-theme',
   document.body.classList.contains('pip')?'pip':'dark');};
-let deviceId=localStorage.getItem('chat-id')||'';
-if(!/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)||
-   deviceId.startsWith('account_')){
- deviceId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():
-  'id-'+Date.now().toString(36)+'-'+
-  Math.random().toString(36).slice(2,14);
- localStorage.setItem('chat-id',deviceId);}
-let account=null;   // {username, token} when logged in
+// Accounts only — no guest identity. Clear any old guest leftovers.
+localStorage.removeItem('chat-id');
+localStorage.removeItem('chat-mode');
+localStorage.removeItem('chat-name');
+localStorage.removeItem('chat-name-base');
+let account=null;   // {username, token, isAdmin} when logged in
 try{account=JSON.parse(localStorage.getItem('chat-account')||'null');}
 catch(e){}
 if(!account||!account.username||!account.token)account=null;
-let mode=account?'account':
- (localStorage.getItem('chat-mode')||'');  // 'account'|'guest'|''
-let myId=account?'account_'+account.username.toLowerCase():deviceId;
-let myName=account?account.username:
- (localStorage.getItem('chat-name')||'');  // server display name
-let myBase=localStorage.getItem('chat-name-base')||'';
+let myId=account?'account_'+account.username.toLowerCase():'';
+let myName=account?account.username:'';
 function authHeaders(extra){
  const h=Object.assign({'Content-Type':'application/json'},extra||{});
  if(account)h['Authorization']='Bearer '+account.token;
@@ -597,7 +721,7 @@ function authHeaders(extra){
 let lastId=0;
 const seen=new Set(), all=[];
 let presence=[];
-let view='everyone';           // 'everyone' | 'dms' | partner client id
+let view='everyone';           // 'everyone' | 'dms' | partner id
 const partners={};             // id -> {name, unread}
 try{Object.assign(partners,
  JSON.parse(localStorage.getItem('chat-partners')||'{}'));}catch(e){}
@@ -609,61 +733,36 @@ function partner(id,name){
  if(!partners[id])partners[id]={name:name||'Someone',unread:0};
  if(name&&partners[id].name!==name){partners[id].name=name;savePartners();}
  return partners[id];}
-function showPanel(which){  // 'welcome'|'guest'|'menu'|null
+function showPanel(which){  // 'welcome'|'menu'|null
  $('namebar').classList.toggle('hidden',!which);
  $('welcome').classList.toggle('hidden',which!=='welcome');
- $('guestname').classList.toggle('hidden',which!=='guest');
  $('accountmenu').classList.toggle('hidden',which!=='menu');
  if(which==='welcome')$('username').focus();
- if(which==='guest'){$('name').value=myBase||myName;$('name').focus();}
- if(which==='menu')
-  $('whoami').textContent=account?
-   'Logged in as '+account.username+' — same person on every device.':
-   'Chatting as guest '+(myName||'')+
-   ' — an account keeps your name and private chats on every device.';}
-function showNamebar(show){showPanel(show?'guest':null);}
+ if(which==='menu'&&account)
+  $('whoami').textContent='Logged in as '+account.username+
+   (account.isAdmin?' (admin)':'')+
+   ' — same person on every device.';}
+function applyAuthState(){
+ const loggedIn=!!account;
+ $('presence').classList.toggle('hidden',!loggedIn);
+ $('tabs').classList.toggle('hidden',!loggedIn);
+ $('log').classList.toggle('hidden',!loggedIn);
+ $('composer').classList.toggle('hidden',!loggedIn);
+ $('managebtn').classList.toggle('hidden',
+  !(loggedIn&&account.isAdmin));
+ if(!loggedIn){
+  $('manage').classList.add('hidden');
+  $('threadhead').classList.add('hidden');
+  $('dmnote').classList.add('hidden');
+  showPanel('welcome');}}
 $('changename').onclick=()=>{
+ if(!account){showPanel('welcome');return;}
  if(!$('namebar').classList.contains('hidden'))showPanel(null);
- else showPanel(mode? 'menu':'welcome');};
+ else showPanel('menu');};
 $('closemenu').onclick=()=>showPanel(null);
-$('asguest').onclick=()=>showPanel('guest');
-$('guestlogin').onclick=()=>showPanel('welcome');
 $('switchacct').onclick=()=>showPanel('welcome');
 function showNotice(t){const el=$('notice');
  el.textContent=t;el.classList.toggle('hidden',!t);}
-async function registerName(base,announce){
- try{
-  const r=await fetch('/api/identity',{method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({id:myId,name:base})});
-  const d=await r.json();
-  if(!r.ok)throw new Error(d.error||'name rejected');
-  myBase=d.name;myName=d.displayName;
-  localStorage.setItem('chat-name',myName);
-  localStorage.setItem('chat-name-base',myBase);
-  if(d.displayName!==d.name)
-   showNotice('That name was taken — you are '+d.displayName+'.');
-  else if(announce)showNotice('You are '+d.displayName+'.');
-  if(d.identities)applyIdentities(d.identities);
-  if(d.presence)showPresence(d.presence);
-  render();return true;
- }catch(e){
-  // Server unreachable: keep the name locally, register next time.
-  myBase=base;myName=base;
-  localStorage.setItem('chat-name',myName);
-  localStorage.setItem('chat-name-base',myBase);
-  showNotice('Could not register your name with the host — '+
-   'using it locally for now.');
-  render();return false;}}
-$('savename').onclick=async()=>{
- const n=$('name').value.trim().slice(0,40);
- if(!n)return;
- localStorage.setItem('chat-mode','guest');mode='guest';
- showPanel(null);
- await registerName(n,true);
- heartbeat();$('text').focus();};
-$('name').addEventListener('keydown',e=>{
- if(e.key==='Enter')$('savename').click();});
 function authError(t){const el=$('autherr');
  el.textContent=t;el.classList.toggle('hidden',!t);}
 async function doAuth(path){
@@ -678,44 +777,64 @@ async function doAuth(path){
    body:JSON.stringify({username:username,password:password})});
   const d=await r.json();
   if(!r.ok)throw new Error(d.error||'failed');
-  account={username:d.username,token:d.token};
+  account={username:d.username,token:d.token,isAdmin:!!d.isAdmin};
   localStorage.setItem('chat-account',JSON.stringify(account));
-  localStorage.setItem('chat-mode','account');mode='account';
   $('password').value='';
   showPanel(null);
-  switchIdentity('account_'+d.username.toLowerCase(),d.username);
-  showNotice('Welcome, '+d.username+'!');
+  switchIdentity();
+  showNotice('Welcome, '+d.username+'!'+
+   (d.isAdmin?' You are the admin.':''));
   if(d.presence)showPresence(d.presence);
  }catch(e){authError(e.message);}}
 $('login').onclick=()=>doAuth('/api/login');
 $('register').onclick=()=>doAuth('/api/register');
 $('password').addEventListener('keydown',e=>{
  if(e.key==='Enter')$('login').click();});
+let stream=null,polling=null;
+function stopLive(){
+ if(stream){stream.close();stream=null;}
+ if(polling){clearInterval(polling);polling=null;}}
+function loggedOut(notice){
+ account=null;myId='';myName='';
+ localStorage.removeItem('chat-account');
+ stopLive();
+ seen.clear();all.length=0;lastId=0;view='everyone';presence=[];
+ $('factoryreset').onclick=async()=>{
+ const typed=prompt('FACTORY RESET: this deletes every account '+
+  'and all chat history, including private chats. It cannot be '+
+  'undone. Type RESET to confirm:');
+ if(typed===null)return;
+ if(typed!=='RESET'){manageError('Factory reset cancelled — '+
+  'you must type RESET exactly.');return;}
+ try{await adminCall('/api/admin/factory-reset',{confirm:'RESET'});
+  $('manage').classList.add('hidden');
+  loggedOut('Chat was factory reset. Create the first account — '+
+   'it becomes the admin.');}
+ catch(e){manageError(e.message);}};
+applyAuthState();
+ if(notice)showNotice(notice);}
 $('logout').onclick=async()=>{
  try{await fetch('/api/logout',{method:'POST',
   headers:authHeaders(),body:'{}'});}catch(e){}
- account=null;localStorage.removeItem('chat-account');
- localStorage.setItem('chat-mode','guest');mode='guest';
  showPanel(null);
- switchIdentity(deviceId,localStorage.getItem('chat-name')||'');
- if(!myName)showPanel('guest');
- else{registerName(myBase||myName,false);heartbeat();}
- showNotice('Logged out — chatting as guest.');};
-let stream=null;
-function switchIdentity(id,name){
- myId=id;myName=name;
+ loggedOut('Logged out.');};
+function switchIdentity(){
+ myId=account?'account_'+account.username.toLowerCase():'';
+ myName=account?account.username:'';
  seen.clear();all.length=0;lastId=0;view='everyone';
- if(stream){stream.close();stream=null;}
- render();fetchSince().catch(()=>startPolling());
+ stopLive();applyAuthState();render();
+ fetchSince().catch(()=>startPolling());
  startStream();heartbeat();}
-if(!mode)showPanel('welcome');
-else if(mode==='guest'&&!myName)showPanel('guest');
 function fmtTime(ts){
  const d=new Date(ts*1000),today=new Date();
  const t=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
  return d.toDateString()===today.toDateString()?t:
   d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+t;}
-function isMine(m){return m.fromId?m.fromId===myId:m.name===myName;}
+function fmtDate(ts){
+ if(!ts)return 'never';
+ return new Date(ts*1000).toLocaleDateString([],
+  {month:'short',day:'numeric',year:'numeric'});}
+function isMine(m){return !!m.fromId&&m.fromId===myId;}
 function inView(m){
  if(view==='everyone')return !m.to;
  if(view==='dms')return false;
@@ -736,6 +855,7 @@ function msgEl(m){
  wrap.appendChild(who);wrap.appendChild(body);
  return wrap;}
 function render(){
+ if(!account)return;
  const log=$('log');
  const nearBottom=log.scrollHeight-log.scrollTop-log.clientHeight<160;
  log.textContent='';
@@ -815,6 +935,11 @@ $('tab-everyone').onclick=()=>{view='everyone';render();};
 $('tab-private').onclick=()=>{view='dms';render();};
 $('back').onclick=()=>{view='dms';render();};
 function addMsg(m){
+ if(m.type==='clear'){
+  for(let i=all.length-1;i>=0;i--)
+   if(m.scope==='all'||!all[i].to){seen.delete(all[i].id);
+    all.splice(i,1);}
+  render();return;}
  if(seen.has(m.id))return;
  seen.add(m.id);lastId=Math.max(lastId,m.id);all.push(m);
  if(m.to&&m.fromId&&m.fromId!==myId){
@@ -841,21 +966,14 @@ function showPresence(people){
   el.appendChild(btn);});
  if(view==='dms')render();}
 function applyIdentities(map){
- for(const id in map){
-  if(partners[id])partner(id,map[id]);
-  if(id===myId&&map[id]!==myName){
-   myName=map[id];
-   if(!account)localStorage.setItem('chat-name',myName);}}
+ for(const id in map)if(partners[id])partner(id,map[id]);
  all.forEach(m=>{if(m.fromId&&map[m.fromId])m.name=map[m.fromId];});}
 async function fetchSince(){
+ if(!account)return;
  const r=await fetch('/api/messages?since='+lastId+'&me='+
   encodeURIComponent(myId),{headers:authHeaders()});
- if(r.status===401&&account){  // session expired / account reset
-  account=null;localStorage.removeItem('chat-account');
-  localStorage.removeItem('chat-mode');mode='';
-  switchIdentity(deviceId,localStorage.getItem('chat-name')||'');
-  showPanel('welcome');
-  showNotice('Your login expired — please log in again.');
+ if(r.status===401){
+  loggedOut('Your login expired — please log in again.');
   throw new Error('login expired');}
  if(!r.ok)throw new Error('fetch failed');
  const d=await r.json();
@@ -868,21 +986,23 @@ async function fetchSince(){
  showPresence(d.presence||[]);
  render();}
 async function heartbeat(){
- if(!myName)return;
+ if(!account)return;
  try{const r=await fetch('/api/presence',{method:'POST',
   headers:authHeaders(),
-  body:JSON.stringify({id:myId,name:myName})});
+  body:JSON.stringify({id:myId})});
+  if(r.status===401){
+   loggedOut('Your login expired — please log in again.');return;}
   if(r.ok){const d=await r.json();
    if(d.identities)applyIdentities(d.identities);
    showPresence(d.presence||[]);}}catch(e){}}
-let polling=null;
 function startPolling(){
- if(polling)return;
+ if(polling||!account)return;
  polling=setInterval(()=>fetchSince().catch(()=>{}),3000);}
 function startStream(){
+ if(!account)return;
  try{
-  let url='/api/stream?me='+encodeURIComponent(myId);
-  if(account)url+='&token='+encodeURIComponent(account.token);
+  const url='/api/stream?me='+encodeURIComponent(myId)+
+   '&token='+encodeURIComponent(account.token);
   const es=new EventSource(url);stream=es;
   es.onmessage=e=>{try{addMsg(JSON.parse(e.data));}catch(err){}};
   es.onerror=()=>{startPolling();};
@@ -890,9 +1010,9 @@ function startStream(){
 async function send(){
  const text=$('text').value.trim();
  if(!text)return;
- if(!myName){showPanel(mode==='guest'?'guest':'welcome');return;}
+ if(!account){showPanel('welcome');return;}
  $('err').classList.add('hidden');
- const payload={name:myName,text:text,fromId:myId};
+ const payload={text:text,fromId:myId};
  if(view!=='everyone'&&view!=='dms')payload.to=view;
  try{
   const r=await fetch('/api/messages',{method:'POST',
@@ -907,10 +1027,84 @@ async function send(){
 $('send').onclick=send;
 $('text').addEventListener('keydown',e=>{
  if(e.key==='Enter')send();});
-if(!account&&(myBase||myName))registerName(myBase||myName,false);
-fetchSince().catch(()=>startPolling());
-startStream();
-heartbeat();setInterval(heartbeat,10000);
+// ---- admin Manage panel ----
+function manageError(t){const el=$('manageerr');
+ el.textContent=t;el.classList.toggle('hidden',!t);}
+async function adminCall(path,body){
+ const r=await fetch(path,{method:'POST',headers:authHeaders(),
+  body:JSON.stringify(body||{})});
+ const d=await r.json();
+ if(!r.ok)throw new Error(d.error||'failed');
+ return d;}
+async function loadAccounts(){
+ manageError('');
+ const list=$('acctlist');list.textContent='Loading…';
+ try{
+  const r=await fetch('/api/admin/accounts',{headers:authHeaders()});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||'failed');
+  list.textContent='';
+  (d.accounts||[]).forEach(a=>{
+   const row=document.createElement('div');row.className='acctrow';
+   const nm=document.createElement('span');nm.className='nm';
+   nm.textContent=a.username+(a.isAdmin?' (admin)':'');
+   row.appendChild(nm);
+   const meta=document.createElement('span');meta.className='meta';
+   meta.textContent='joined '+fmtDate(a.created)+
+    ' · last login '+fmtDate(a.lastLogin)+
+    ' · '+a.messages+' messages';
+   row.appendChild(meta);
+   if(!a.isAdmin){
+    const reset=document.createElement('button');
+    reset.textContent='Reset password';
+    reset.onclick=async()=>{
+     const pw=prompt('New password for '+a.username+
+      ' (at least 4 characters). They will be logged out '+
+      'everywhere and log in with the new one:');
+     if(pw===null)return;
+     try{await adminCall('/api/admin/reset-password',
+       {username:a.username,newPassword:pw});
+      showNotice('Password reset for '+a.username+'.');
+      loadAccounts();}
+     catch(e){manageError(e.message);}};
+    row.appendChild(reset);
+    const del=document.createElement('button');
+    del.className='danger';del.textContent='Delete';
+    del.onclick=async()=>{
+     if(!confirm('Delete account '+a.username+'? They will be '+
+       'logged out and cannot log in. Their messages stay in '+
+       'history under their name.'))return;
+     try{await adminCall('/api/admin/delete-account',
+       {username:a.username});
+      showNotice('Deleted account '+a.username+'.');
+      loadAccounts();}
+     catch(e){manageError(e.message);}};
+    row.appendChild(del);}
+   list.appendChild(row);});
+  if(!(d.accounts||[]).length)list.textContent='No accounts.';
+ }catch(e){list.textContent='';manageError(e.message);}}
+$('managebtn').onclick=()=>{
+ const panel=$('manage');
+ const opening=panel.classList.contains('hidden');
+ panel.classList.toggle('hidden',!opening);
+ if(opening)loadAccounts();};
+$('clearpublic').onclick=async()=>{
+ if(!confirm('Clear all public messages? Private chats stay.'))
+  return;
+ try{await adminCall('/api/admin/clear-history',{scope:'public'});
+  showNotice('Public messages cleared.');}
+ catch(e){manageError(e.message);}};
+$('clearall').onclick=async()=>{
+ if(!confirm('Clear EVERYTHING, including all private chats? '+
+   'This cannot be undone.'))return;
+ try{await adminCall('/api/admin/clear-history',{scope:'all'});
+  showNotice('All history cleared.');}
+ catch(e){manageError(e.message);}};
+applyAuthState();
+if(account){
+ fetchSince().catch(()=>startPolling());
+ startStream();heartbeat();}
+setInterval(heartbeat,10000);
 </script></body></html>
 """
 
@@ -940,10 +1134,6 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return data if isinstance(data, dict) else None
 
-    @staticmethod
-    def clean_name(raw):
-        return clean_base_name(raw)[:MAX_NAME]
-
     def token(self, data=None, query=None):
         """Session token: Authorization header, JSON body, or query
         (EventSource cannot set headers, so SSE uses the query)."""
@@ -955,6 +1145,10 @@ class Handler(BaseHTTPRequestHandler):
         if query and (query.get("token") or [None])[0]:
             return query["token"][0]
         return None
+
+    def require_user(self, token):
+        """username_lower or None (caller sends 401)."""
+        return authenticated_user(token)
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -968,15 +1162,20 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif path == "/api/messages":
+            user = self.require_user(self.token(query=query))
+            if not user:
+                self.send_json(401, {"error": "log in to chat"})
+                return
+            me = account_id(user)
+            claimed = valid_id((query.get("me") or [None])[0])
+            if claimed and claimed != me:
+                self.send_json(401, {"error": "log in to see your "
+                                              "private chats"})
+                return
             try:
                 since = int((query.get("since") or ["0"])[0])
             except ValueError:
                 since = 0
-            me = valid_id((query.get("me") or [None])[0])
-            if me and not authorized_for(me, self.token(query=query)):
-                self.send_json(401, {"error": "log in to see your "
-                                              "private chats"})
-                return
             with LOCK:
                 msgs = [m for m in MESSAGES
                         if m["id"] > since and visible_to(m, me)]
@@ -985,10 +1184,42 @@ class Handler(BaseHTTPRequestHandler):
                 "presence": presence_list(),
                 "identities": identities_map()})
         elif path == "/api/identities":
+            if not self.require_user(self.token(query=query)):
+                self.send_json(401, {"error": "log in to chat"})
+                return
             self.send_json(200, {"identities": identities_map()})
+        elif path == "/api/admin/accounts":
+            user = self.require_user(self.token(query=query))
+            if not user:
+                self.send_json(401, {"error": "log in first"})
+                return
+            if not is_admin(user):
+                self.send_json(403, {"error": "admin only"})
+                return
+            with LOCK:
+                counts = {}
+                for m in MESSAGES:
+                    if m.get("fromId"):
+                        counts[m["fromId"]] = \
+                            counts.get(m["fromId"], 0) + 1
+                accounts = [{
+                    "username": rec["username"],
+                    "created": rec.get("created"),
+                    "lastLogin": rec.get("lastLogin"),
+                    "isAdmin": bool(rec.get("admin")),
+                    "messages": counts.get(account_id(lower), 0)}
+                    for lower, rec in ACCOUNTS.items()]
+            accounts.sort(key=lambda a: (not a["isAdmin"],
+                                         a["username"].lower()))
+            self.send_json(200, {"accounts": accounts})
         elif path == "/api/stream":
-            me = valid_id((query.get("me") or [None])[0])
-            if me and not authorized_for(me, self.token(query=query)):
+            user = self.require_user(self.token(query=query))
+            if not user:
+                self.send_json(401, {"error": "log in to chat"})
+                return
+            me = account_id(user)
+            claimed = valid_id((query.get("me") or [None])[0])
+            if claimed and claimed != me:
                 self.send_json(401, {"error": "log in first"})
                 return
             self.stream(me)
@@ -1028,37 +1259,27 @@ class Handler(BaseHTTPRequestHandler):
             if data is None:
                 self.send_json(400, {"error": "invalid request"})
                 return
-            name = self.clean_name(data.get("name"))
+            user = self.require_user(self.token(data))
+            if not user:
+                self.send_json(401, {"error": "log in to chat — "
+                                              "accounts only, no guests"})
+                return
+            from_id = account_id(user)
+            if data.get("fromId") not in (None, from_id):
+                self.send_json(401, {"error": "log in to post as "
+                                              "that account"})
+                return
             text = data.get("text")
             text = text.strip() if isinstance(text, str) else ""
-            from_id = data.get("fromId")
             to = data.get("to")
-            if from_id is not None and not valid_id(from_id):
-                self.send_json(400, {"error": "invalid sender id"})
-                return
             if to is not None:
                 if not valid_id(to):
                     self.send_json(400, {"error": "invalid recipient id"})
-                    return
-                if not from_id:
-                    self.send_json(400, {
-                        "error": "private messages need a sender id"})
                     return
                 if to == from_id:
                     self.send_json(400, {
                         "error": "you can't private-message yourself"})
                     return
-            if from_id and not authorized_for(
-                    from_id, self.token(data)):
-                self.send_json(401, {"error": "log in to post as "
-                                              "that account"})
-                return
-            if from_id:
-                touch_presence(from_id, name)
-                name = display_name(from_id, name or "Guest")
-            elif not name:
-                self.send_json(400, {"error": "pick a display name first"})
-                return
             if not text:
                 self.send_json(400, {"error": "message is empty"})
                 return
@@ -1066,46 +1287,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {
                     "error": f"message too long (max {MAX_TEXT} characters)"})
                 return
+            touch_presence(from_id)
+            name = display_name(from_id, ACCOUNTS[user]["username"])
             self.send_json(201, {"message": add_message(
                 name, text, from_id, to)})
         elif path == "/api/presence":
             data = self.read_json() or {}
-            cid = valid_id(data.get("id"))
-            if cid and not authorized_for(cid, self.token(data)):
-                self.send_json(401, {"error": "log in first"})
+            user = self.require_user(self.token(data))
+            if not user:
+                self.send_json(401, {"error": "log in to chat"})
                 return
-            touch_presence(cid, self.clean_name(data.get("name")))
+            touch_presence(account_id(user))
             self.send_json(200, {"presence": presence_list(),
                                  "identities": identities_map()})
-        elif path == "/api/identity":
-            data = self.read_json()
-            if data is None:
-                self.send_json(400, {"error": "invalid request"})
-                return
-            cid = valid_id(data.get("id"))
-            if not cid:
-                self.send_json(400, {"error": "invalid id"})
-                return
-            if is_account_id(cid):
-                self.send_json(403, {"error": "account names are "
-                                              "their username"})
-                return
-            base = clean_base_name(data.get("name"))
-            if not base:
-                self.send_json(400, {"error": "pick a display name first"})
-                return
-            if len(base) > MAX_NAME:
-                self.send_json(400, {
-                    "error": f"name too long (max {MAX_NAME} characters)"})
-                return
-            rec = register_identity(cid, base)
-            touch_presence(cid)
-            self.send_json(200, {
-                "id": cid, "name": rec["name"],
-                "displayName": rec["displayName"],
-                "suffixed": rec["displayName"] != rec["name"],
-                "presence": presence_list(),
-                "identities": identities_map()})
         elif path in ("/api/register", "/api/login"):
             data = self.read_json()
             if data is None:
@@ -1137,23 +1331,103 @@ class Handler(BaseHTTPRequestHandler):
                                                   "password"})
                     return
                 ensure_account_identity(lower)
+                with LOCK:
+                    ACCOUNTS[lower]["lastLogin"] = time.time()
+                    save_json(ACCOUNTS_FILE, ACCOUNTS)
             token = new_session(lower)
             touch_presence(account_id(lower))
             self.send_json(200, {
                 "username": ACCOUNTS[lower]["username"],
                 "id": account_id(lower), "token": token,
+                "isAdmin": is_admin(lower),
                 "presence": presence_list(),
                 "identities": identities_map()})
         elif path == "/api/logout":
             data = self.read_json() or {}
             drop_session(self.token(data))
             self.send_json(200, {"ok": True})
+        elif path.startswith("/api/admin/"):
+            self.do_admin(path)
+        else:
+            self.send_error(404)
+
+    def do_admin(self, path):
+        data = self.read_json() or {}
+        user = self.require_user(self.token(data))
+        if not user:
+            self.send_json(401, {"error": "log in first"})
+            return
+        if not is_admin(user):
+            self.send_json(403, {"error": "admin only"})
+            return
+        if path == "/api/admin/delete-account":
+            username = data.get("username")
+            lower = username.strip().lower() \
+                if isinstance(username, str) else ""
+            if lower not in ACCOUNTS:
+                self.send_json(404, {"error": "no such account"})
+                return
+            if lower == user or is_admin(lower):
+                self.send_json(400, {"error": "the admin account "
+                                              "cannot be deleted"})
+                return
+            admin_delete_account(lower)
+            self.send_json(200, {"ok": True})
+        elif path == "/api/admin/reset-password":
+            username = data.get("username")
+            lower = username.strip().lower() \
+                if isinstance(username, str) else ""
+            new_pw = data.get("newPassword")
+            new_pw = new_pw if isinstance(new_pw, str) else ""
+            if lower not in ACCOUNTS:
+                self.send_json(404, {"error": "no such account"})
+                return
+            if not 4 <= len(new_pw) <= 200:
+                self.send_json(400, {"error": "password must be at "
+                                              "least 4 characters"})
+                return
+            salt = secrets.token_hex(16)
+            with LOCK:
+                ACCOUNTS[lower].update(
+                    salt=salt,
+                    hash=hash_password(new_pw, salt, PBKDF2_ITERATIONS),
+                    iterations=PBKDF2_ITERATIONS)
+                save_json(ACCOUNTS_FILE, ACCOUNTS)
+                dead = [t for t, rec in SESSIONS.items()
+                        if rec.get("user") == lower]
+                for t in dead:
+                    del SESSIONS[t]
+                if dead:
+                    save_json(SESSIONS_FILE, SESSIONS)
+            self.send_json(200, {"ok": True})
+        elif path == "/api/admin/factory-reset":
+            if data.get("confirm") != "RESET":
+                self.send_json(400, {"error": "type RESET to confirm "
+                                              "factory reset"})
+                return
+            factory_reset()
+            self.send_json(200, {"ok": True})
+        elif path == "/api/admin/clear-history":
+            scope = data.get("scope")
+            if scope not in ("public", "all"):
+                self.send_json(400, {"error": "scope must be "
+                                              "'public' or 'all'"})
+                return
+            with LOCK:
+                if scope == "all":
+                    MESSAGES.clear()
+                else:
+                    MESSAGES[:] = [m for m in MESSAGES if m.get("to")]
+                rewrite_history_file()
+            broadcast_clear(scope)
+            self.send_json(200, {"ok": True, "scope": scope})
         else:
             self.send_error(404)
 
 
 if __name__ == "__main__":
     os.makedirs(DATA_DIR, exist_ok=True)
+    check_reset_flag()
     load_identities()
     load_accounts()
     for lower in list(ACCOUNTS):
