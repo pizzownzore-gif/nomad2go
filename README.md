@@ -119,7 +119,8 @@ other devices should open, like `http://192.168.1.50:8080/`.
   flatnotes has no password — turning its sharing on asks first.
 - **Local Chat** is a LAN-only chat room hosted on the phone: in
   shared mode anyone on the network can open it from the dashboard,
-  pick a display name, and chat — fully offline, no accounts.
+  pick a display name, and chat — fully offline, no accounts. Tap a
+  person's name for a private chat that only the two of you see.
 - Other devices get a read-only dashboard: they can open and use
   shared services, but install/start/stop controls only work from
   the phone itself.
