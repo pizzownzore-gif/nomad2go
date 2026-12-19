@@ -3,24 +3,42 @@
 
 Usage: server.py <port> <app_dir> <data_dir> [host]
 
-Local network only by design: no accounts, no internet calls, no
-external resources. In shared mode other devices on the network can
-open this card from the dashboard and join; in local mode it is just
-the phone itself. History is an append-only JSONL file in data_dir,
-so it survives backend updates. Live updates use Server-Sent Events;
-the page falls back to polling if SSE fails.
+Local network only by design: no internet calls, no external
+resources. In shared mode other devices on the network can open this
+card from the dashboard and join; in local mode it is just the phone
+itself. History is an append-only JSONL file in data_dir, so it
+survives backend updates. Live updates use Server-Sent Events; the
+page falls back to polling if SSE fails.
 
-Identity is a random per-browser client ID (localStorage), separate
-from the changeable display name. A message with a `to` client ID is
-a private DM: the server only ever sends it to the sender's and the
-recipient's devices (filtered in both GET /api/messages and the SSE
-stream). With no accounts, anyone could still pick the same display
-name as someone else — identity is per-device, not per-person.
+Two kinds of identity:
+- Accounts: username + password, stored on the host (salted
+  pbkdf2 hash, never plaintext). Identity id is
+  "account_<username>", stable across browsers/devices — log in on
+  the tablet and you are the same person, same private threads.
+  Claiming an account identity (posting, presence, fetching your
+  DMs) requires a valid session token, so nobody can impersonate
+  an account by guessing its id. No email recovery (offline home
+  chat): the host owner can reset an account by editing or deleting
+  accounts.json in data_dir.
+- Guests: zero-friction visitors. Identity is a random per-browser
+  client ID (localStorage) — the closest thing to a device ID a web
+  page can have, since pages cannot read hardware IDs.
+
+The server is the authority on names: the registry in data_dir maps
+each identity id to a unique display name. Account usernames are
+unique, so they never get numbered; guest duplicates do (Donald,
+Donald#2, ...), and guest renames take effect everywhere, including
+old messages. A message with a `to` id is a private DM: the server
+only ever sends it to the sender and the recipient (filtered in
+both GET /api/messages and the SSE stream).
 """
+import hashlib
+import hmac
 import json
 import os
 import queue
 import re
+import secrets
 import sys
 import threading
 import time
@@ -32,6 +50,9 @@ APP_DIR = os.path.abspath(sys.argv[2])
 DATA_DIR = os.path.abspath(sys.argv[3])
 HOST = sys.argv[4] if len(sys.argv) > 4 else "127.0.0.1"
 MESSAGES_FILE = os.path.join(DATA_DIR, "messages.jsonl")
+IDENTITIES_FILE = os.path.join(DATA_DIR, "identities.json")
+ACCOUNTS_FILE = os.path.join(DATA_DIR, "accounts.json")
+SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 
 MAX_NAME = 40
 MAX_TEXT = 2000
@@ -41,16 +62,256 @@ KEEP_LAST = 1000          # messages kept in memory / after pruning
 PRUNE_AT = 2000           # file lines that trigger a prune rewrite
 PRESENCE_TTL = 30         # seconds a person counts as "here"
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{1,29}$")
+ACCOUNT_PREFIX = "account_"
+PBKDF2_ITERATIONS = 100_000   # snappy on a phone, still a real hash
+SESSION_TTL = 90 * 24 * 3600  # log in once, stay logged in
 
-LOCK = threading.Lock()
+LOCK = threading.RLock()  # resolved() re-enters via display_name()
 MESSAGES = []             # {id, name, text, ts, fromId, to}, oldest first
 NEXT_ID = 1
 SUBSCRIBERS = {}          # queue.Queue -> client id (or None) per SSE conn
-PRESENCE = {}             # client id -> {id, name, lastSeen}
+PRESENCE = {}             # identity id -> {id, name, displayName, lastSeen}
+IDENTITIES = {}           # identity id -> {name, displayName, firstSeen, lastSeen}
+ACCOUNTS = {}             # username.lower() -> {username, salt, hash, iterations, created}
+SESSIONS = {}             # sha256(token) -> {user: username.lower(), expires}
 
 
 def valid_id(raw):
     return raw if isinstance(raw, str) and ID_RE.match(raw) else None
+
+
+def clean_base_name(raw):
+    """Collapse whitespace, drop control chars and edge '#'s.
+    Returns '' if nothing usable; caller enforces length."""
+    if not isinstance(raw, str):
+        return ""
+    raw = "".join(c for c in raw if c >= " " and c != "\x7f")
+    return " ".join(raw.split()).strip("#").strip()
+
+
+def save_json(path, data):
+    """Atomic write. Caller must hold LOCK."""
+    tmp = path + ".tmp"
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def save_identities():
+    save_json(IDENTITIES_FILE, IDENTITIES)
+
+
+def load_identities():
+    try:
+        with open(IDENTITIES_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict):
+        return
+    for cid, rec in data.items():
+        if valid_id(cid) and isinstance(rec, dict) and \
+                isinstance(rec.get("displayName"), str):
+            IDENTITIES[cid] = {
+                "name": str(rec.get("name") or rec["displayName"]),
+                "displayName": rec["displayName"],
+                "firstSeen": float(rec.get("firstSeen") or time.time()),
+                "lastSeen": float(rec.get("lastSeen") or time.time())}
+
+
+def register_identity(client_id, base):
+    """Assign a unique display name for base, numbering duplicates
+    case-insensitively (Donald, Donald#2, ...). Re-registering the
+    same name is idempotent; if the plain name has freed up since,
+    re-saving claims it. Caller must NOT hold LOCK."""
+    now = time.time()
+    with LOCK:
+        taken = {r["displayName"].lower()
+                 for cid, r in IDENTITIES.items() if cid != client_id}
+        display = base
+        if display.lower() in taken:
+            n = 2
+            while True:
+                suffix = f"#{n}"
+                cand = base[:MAX_NAME - len(suffix)].rstrip() + suffix
+                if cand.lower() not in taken:
+                    display = cand
+                    break
+                n += 1
+        rec = IDENTITIES.get(client_id)
+        IDENTITIES[client_id] = {
+            "name": base, "displayName": display,
+            "firstSeen": rec["firstSeen"] if rec else now,
+            "lastSeen": now}
+        save_identities()
+        if client_id in PRESENCE:
+            PRESENCE[client_id].update(
+                name=display, displayName=display, lastSeen=now)
+        return dict(IDENTITIES[client_id])
+
+
+def display_name(client_id, fallback=""):
+    with LOCK:
+        rec = IDENTITIES.get(client_id) if client_id else None
+    return rec["displayName"] if rec else fallback
+
+
+def identities_map():
+    with LOCK:
+        return {cid: r["displayName"] for cid, r in IDENTITIES.items()}
+
+
+# ---- accounts -------------------------------------------------------
+# Home chat, not enterprise: username + password, stored on the host
+# as a salted pbkdf2 hash. The host owner can reset anyone by editing
+# or deleting accounts.json in data_dir (no email recovery offline).
+
+def account_id(username_lower):
+    return ACCOUNT_PREFIX + username_lower
+
+
+def is_account_id(identity_id):
+    return isinstance(identity_id, str) and \
+        identity_id.startswith(ACCOUNT_PREFIX)
+
+
+def hash_password(password, salt_hex, iterations):
+    return hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"),
+        bytes.fromhex(salt_hex), iterations).hex()
+
+
+def load_accounts():
+    for path, dest in ((ACCOUNTS_FILE, ACCOUNTS),
+                       (SESSIONS_FILE, SESSIONS)):
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            dest.update({k: v for k, v in data.items()
+                         if isinstance(v, dict)})
+    now = time.time()
+    expired = [t for t, s in SESSIONS.items()
+               if float(s.get("expires") or 0) < now]
+    for t in expired:
+        del SESSIONS[t]
+    if expired:
+        with LOCK:
+            save_json(SESSIONS_FILE, SESSIONS)
+
+
+def ensure_account_identity(username_lower):
+    """Put the account in the name registry under its plain username.
+    Accounts win name clashes: a guest holding that exact display
+    name gets renumbered (Donald -> Donald#2). Caller must NOT hold
+    LOCK (register_identity takes it)."""
+    username = ACCOUNTS[username_lower]["username"]
+    aid = account_id(username_lower)
+    with LOCK:
+        now = time.time()
+        rec = IDENTITIES.get(aid)
+        IDENTITIES[aid] = {
+            "name": username, "displayName": username,
+            "firstSeen": rec["firstSeen"] if rec else now,
+            "lastSeen": now}
+        save_identities()
+        clashes = [cid for cid, r in IDENTITIES.items()
+                   if cid != aid and
+                   r["displayName"].lower() == username_lower]
+        bases = {cid: IDENTITIES[cid]["name"] for cid in clashes}
+    for cid, base in bases.items():
+        register_identity(cid, base)  # now taken -> gets a number
+
+
+def create_account(username, password):
+    """Returns (error, username_lower)."""
+    lower = username.lower()
+    with LOCK:
+        if lower in ACCOUNTS:
+            return "that username is taken — try logging in, " \
+                   "or pick another", None
+        salt = secrets.token_hex(16)
+        ACCOUNTS[lower] = {
+            "username": username, "salt": salt,
+            "hash": hash_password(password, salt, PBKDF2_ITERATIONS),
+            "iterations": PBKDF2_ITERATIONS, "created": time.time()}
+        save_json(ACCOUNTS_FILE, ACCOUNTS)
+    ensure_account_identity(lower)
+    return None, lower
+
+
+def check_password(username_lower, password):
+    rec = ACCOUNTS.get(username_lower)
+    if not rec:
+        # Hash anyway so unknown users take the same time.
+        hash_password(password, "00" * 16, PBKDF2_ITERATIONS)
+        return False
+    candidate = hash_password(password, rec["salt"],
+                              int(rec.get("iterations")
+                                  or PBKDF2_ITERATIONS))
+    return hmac.compare_digest(candidate, rec["hash"])
+
+
+def new_session(username_lower):
+    token = secrets.token_urlsafe(32)
+    with LOCK:
+        SESSIONS[hashlib.sha256(token.encode()).hexdigest()] = {
+            "user": username_lower, "expires": time.time() + SESSION_TTL}
+        save_json(SESSIONS_FILE, SESSIONS)
+    return token
+
+
+def session_user(token):
+    """username_lower for a valid token, else None."""
+    if not isinstance(token, str) or not token:
+        return None
+    key = hashlib.sha256(token.encode()).hexdigest()
+    with LOCK:
+        rec = SESSIONS.get(key)
+        if not rec:
+            return None
+        if float(rec.get("expires") or 0) < time.time():
+            del SESSIONS[key]
+            save_json(SESSIONS_FILE, SESSIONS)
+            return None
+        return rec.get("user")
+
+
+def drop_session(token):
+    if not isinstance(token, str) or not token:
+        return
+    with LOCK:
+        if SESSIONS.pop(
+                hashlib.sha256(token.encode()).hexdigest(), None):
+            save_json(SESSIONS_FILE, SESSIONS)
+
+
+def authorized_for(identity_id, token):
+    """Guests are self-asserted device ids; claiming an account
+    identity requires that account's session token."""
+    if not is_account_id(identity_id):
+        return True
+    return session_user(token) == identity_id[len(ACCOUNT_PREFIX):]
+
+
+def resolved(msg):
+    """Copy with name resolved from the registry, so renames update
+    how old messages show. Legacy messages keep their stored name."""
+    out = dict(msg)
+    if msg.get("fromId"):
+        out["name"] = display_name(msg["fromId"], msg["name"])
+    out["displayName"] = out["name"]
+    return out
 
 
 def visible_to(msg, me):
@@ -110,11 +371,24 @@ def presence_list():
     return sorted(people, key=lambda p: p["name"].lower())
 
 
-def touch_presence(client_id, name):
-    if client_id and name:
-        with LOCK:
-            PRESENCE[client_id] = {"id": client_id, "name": name,
-                                   "lastSeen": time.time()}
+def touch_presence(client_id, name=""):
+    if not client_id:
+        return
+    if client_id not in IDENTITIES:
+        lower = client_id[len(ACCOUNT_PREFIX):] \
+            if is_account_id(client_id) else None
+        if lower and lower in ACCOUNTS:
+            ensure_account_identity(lower)
+        else:
+            register_identity(client_id,
+                              clean_base_name(name)[:MAX_NAME] or "Guest")
+    disp = display_name(client_id, "Guest")
+    with LOCK:
+        PRESENCE[client_id] = {"id": client_id, "name": disp,
+                               "displayName": disp,
+                               "lastSeen": time.time()}
+        if client_id in IDENTITIES:
+            IDENTITIES[client_id]["lastSeen"] = time.time()
 
 
 def add_message(name, text, from_id=None, to=None):
@@ -128,6 +402,7 @@ def add_message(name, text, from_id=None, to=None):
             del MESSAGES[:len(MESSAGES) - KEEP_LAST]
         if from_id:
             PRESENCE[from_id] = {"id": from_id, "name": name,
+                                 "displayName": name,
                                  "lastSeen": msg["ts"]}
         try:
             os.makedirs(DATA_DIR, exist_ok=True)
@@ -141,12 +416,13 @@ def add_message(name, text, from_id=None, to=None):
         # Filter per connection: a DM is only queued for the sender's
         # and recipient's streams, never broadcast to anyone else.
         subs = [q for q, me in SUBSCRIBERS.items() if visible_to(msg, me)]
+        out = resolved(msg)
     for q in subs:
         try:
-            q.put_nowait(msg)
+            q.put_nowait(out)
         except queue.Full:
             pass
-    return msg
+    return out
 
 
 PAGE = """<!DOCTYPE html>
@@ -231,15 +507,46 @@ background:var(--card);color:var(--text);min-height:48px}
 <button id="changename" title="Change your display name">👤</button>
 <button id="theme" title="Toggle Pip-Boy theme">☢️</button></header>
 <div id="about">Local network chat, hosted on this phone — works
-fully offline, no accounts. In shared mode, others on this network
-can join from the dashboard. Tap a person's name for a private chat:
-it shows only on your two devices. Identity is per-device and anyone
-could pick the same display name, so check who you're talking to.</div>
+fully offline. In shared mode, others on this network can join from
+the dashboard. Create an account (username + password, stored on
+this phone) to be the same person on every device, or continue as a
+guest. Tap a person's name for a private chat: only the two of you
+see it.</div>
+<div id="notice" class="hidden" style="padding:8px 14px;
+border-bottom:1px solid var(--border);color:var(--accent)"></div>
 <div id="namebar" class="hidden">
- <span>Your name:</span>
- <input id="name" maxlength="40" placeholder="e.g. Donald"
-  autocomplete="off">
- <button id="savename">Join chat</button>
+ <div id="welcome" class="hidden" style="width:100%">
+  <p style="margin:0 0 10px">👋 Welcome! Log in, create an account,
+  or continue as a guest.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+   <input id="username" maxlength="30" placeholder="Username"
+    autocomplete="username">
+   <input id="password" type="password" maxlength="200"
+    placeholder="Password" autocomplete="current-password">
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+   <button id="login">Log in</button>
+   <button id="register">Create account</button>
+   <button id="asguest">Continue as guest</button>
+  </div>
+  <p id="autherr" class="err hidden" style="padding:8px 0 0"></p>
+ </div>
+ <div id="guestname" class="hidden" style="display:flex;gap:8px;
+  flex-wrap:wrap;align-items:center;width:100%">
+  <span>Guest name:</span>
+  <input id="name" maxlength="40" placeholder="e.g. Donald"
+   autocomplete="off">
+  <button id="savename">Join chat</button>
+  <button id="guestlogin">Use an account instead</button>
+ </div>
+ <div id="accountmenu" class="hidden" style="width:100%">
+  <p id="whoami" style="margin:0 0 10px"></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+   <button id="logout">Log out</button>
+   <button id="switchacct">Switch account</button>
+   <button id="closemenu">Close</button>
+  </div>
+ </div>
 </div>
 <div id="presence">Connecting…</div>
 <div id="tabs">
@@ -266,13 +573,27 @@ if((localStorage.getItem('chat-theme')||
 $('theme').onclick=()=>{document.body.classList.toggle('pip');
  localStorage.setItem('chat-theme',
   document.body.classList.contains('pip')?'pip':'dark');};
-let myId=localStorage.getItem('chat-id')||'';
-if(!/^[A-Za-z0-9_-]{8,64}$/.test(myId)){
- myId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():
+let deviceId=localStorage.getItem('chat-id')||'';
+if(!/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)||
+   deviceId.startsWith('account_')){
+ deviceId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():
   'id-'+Date.now().toString(36)+'-'+
   Math.random().toString(36).slice(2,14);
- localStorage.setItem('chat-id',myId);}
-let myName=localStorage.getItem('chat-name')||'';
+ localStorage.setItem('chat-id',deviceId);}
+let account=null;   // {username, token} when logged in
+try{account=JSON.parse(localStorage.getItem('chat-account')||'null');}
+catch(e){}
+if(!account||!account.username||!account.token)account=null;
+let mode=account?'account':
+ (localStorage.getItem('chat-mode')||'');  // 'account'|'guest'|''
+let myId=account?'account_'+account.username.toLowerCase():deviceId;
+let myName=account?account.username:
+ (localStorage.getItem('chat-name')||'');  // server display name
+let myBase=localStorage.getItem('chat-name-base')||'';
+function authHeaders(extra){
+ const h=Object.assign({'Content-Type':'application/json'},extra||{});
+ if(account)h['Authorization']='Bearer '+account.token;
+ return h;}
 let lastId=0;
 const seen=new Set(), all=[];
 let presence=[];
@@ -288,17 +609,107 @@ function partner(id,name){
  if(!partners[id])partners[id]={name:name||'Someone',unread:0};
  if(name&&partners[id].name!==name){partners[id].name=name;savePartners();}
  return partners[id];}
-function showNamebar(show){$('namebar').classList.toggle('hidden',!show);
- if(show){$('name').value=myName;$('name').focus();}}
-$('changename').onclick=()=>showNamebar(true);
-$('savename').onclick=()=>{
+function showPanel(which){  // 'welcome'|'guest'|'menu'|null
+ $('namebar').classList.toggle('hidden',!which);
+ $('welcome').classList.toggle('hidden',which!=='welcome');
+ $('guestname').classList.toggle('hidden',which!=='guest');
+ $('accountmenu').classList.toggle('hidden',which!=='menu');
+ if(which==='welcome')$('username').focus();
+ if(which==='guest'){$('name').value=myBase||myName;$('name').focus();}
+ if(which==='menu')
+  $('whoami').textContent=account?
+   'Logged in as '+account.username+' — same person on every device.':
+   'Chatting as guest '+(myName||'')+
+   ' — an account keeps your name and private chats on every device.';}
+function showNamebar(show){showPanel(show?'guest':null);}
+$('changename').onclick=()=>{
+ if(!$('namebar').classList.contains('hidden'))showPanel(null);
+ else showPanel(mode? 'menu':'welcome');};
+$('closemenu').onclick=()=>showPanel(null);
+$('asguest').onclick=()=>showPanel('guest');
+$('guestlogin').onclick=()=>showPanel('welcome');
+$('switchacct').onclick=()=>showPanel('welcome');
+function showNotice(t){const el=$('notice');
+ el.textContent=t;el.classList.toggle('hidden',!t);}
+async function registerName(base,announce){
+ try{
+  const r=await fetch('/api/identity',{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({id:myId,name:base})});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||'name rejected');
+  myBase=d.name;myName=d.displayName;
+  localStorage.setItem('chat-name',myName);
+  localStorage.setItem('chat-name-base',myBase);
+  if(d.displayName!==d.name)
+   showNotice('That name was taken — you are '+d.displayName+'.');
+  else if(announce)showNotice('You are '+d.displayName+'.');
+  if(d.identities)applyIdentities(d.identities);
+  if(d.presence)showPresence(d.presence);
+  render();return true;
+ }catch(e){
+  // Server unreachable: keep the name locally, register next time.
+  myBase=base;myName=base;
+  localStorage.setItem('chat-name',myName);
+  localStorage.setItem('chat-name-base',myBase);
+  showNotice('Could not register your name with the host — '+
+   'using it locally for now.');
+  render();return false;}}
+$('savename').onclick=async()=>{
  const n=$('name').value.trim().slice(0,40);
  if(!n)return;
- myName=n;localStorage.setItem('chat-name',n);
- showNamebar(false);heartbeat();render();$('text').focus();};
+ localStorage.setItem('chat-mode','guest');mode='guest';
+ showPanel(null);
+ await registerName(n,true);
+ heartbeat();$('text').focus();};
 $('name').addEventListener('keydown',e=>{
  if(e.key==='Enter')$('savename').click();});
-if(!myName)showNamebar(true);
+function authError(t){const el=$('autherr');
+ el.textContent=t;el.classList.toggle('hidden',!t);}
+async function doAuth(path){
+ const username=$('username').value.trim();
+ const password=$('password').value;
+ authError('');
+ if(!username||!password){authError('Enter a username and password.');
+  return;}
+ try{
+  const r=await fetch(path,{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({username:username,password:password})});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||'failed');
+  account={username:d.username,token:d.token};
+  localStorage.setItem('chat-account',JSON.stringify(account));
+  localStorage.setItem('chat-mode','account');mode='account';
+  $('password').value='';
+  showPanel(null);
+  switchIdentity('account_'+d.username.toLowerCase(),d.username);
+  showNotice('Welcome, '+d.username+'!');
+  if(d.presence)showPresence(d.presence);
+ }catch(e){authError(e.message);}}
+$('login').onclick=()=>doAuth('/api/login');
+$('register').onclick=()=>doAuth('/api/register');
+$('password').addEventListener('keydown',e=>{
+ if(e.key==='Enter')$('login').click();});
+$('logout').onclick=async()=>{
+ try{await fetch('/api/logout',{method:'POST',
+  headers:authHeaders(),body:'{}'});}catch(e){}
+ account=null;localStorage.removeItem('chat-account');
+ localStorage.setItem('chat-mode','guest');mode='guest';
+ showPanel(null);
+ switchIdentity(deviceId,localStorage.getItem('chat-name')||'');
+ if(!myName)showPanel('guest');
+ else{registerName(myBase||myName,false);heartbeat();}
+ showNotice('Logged out — chatting as guest.');};
+let stream=null;
+function switchIdentity(id,name){
+ myId=id;myName=name;
+ seen.clear();all.length=0;lastId=0;view='everyone';
+ if(stream){stream.close();stream=null;}
+ render();fetchSince().catch(()=>startPolling());
+ startStream();heartbeat();}
+if(!mode)showPanel('welcome');
+else if(mode==='guest'&&!myName)showPanel('guest');
 function fmtTime(ts){
  const d=new Date(ts*1000),today=new Date();
  const t=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
@@ -429,9 +840,23 @@ function showPresence(people){
   btn.onclick=()=>openDM(p.id,p.name);
   el.appendChild(btn);});
  if(view==='dms')render();}
+function applyIdentities(map){
+ for(const id in map){
+  if(partners[id])partner(id,map[id]);
+  if(id===myId&&map[id]!==myName){
+   myName=map[id];
+   if(!account)localStorage.setItem('chat-name',myName);}}
+ all.forEach(m=>{if(m.fromId&&map[m.fromId])m.name=map[m.fromId];});}
 async function fetchSince(){
  const r=await fetch('/api/messages?since='+lastId+'&me='+
-  encodeURIComponent(myId));
+  encodeURIComponent(myId),{headers:authHeaders()});
+ if(r.status===401&&account){  // session expired / account reset
+  account=null;localStorage.removeItem('chat-account');
+  localStorage.removeItem('chat-mode');mode='';
+  switchIdentity(deviceId,localStorage.getItem('chat-name')||'');
+  showPanel('welcome');
+  showNotice('Your login expired — please log in again.');
+  throw new Error('login expired');}
  if(!r.ok)throw new Error('fetch failed');
  const d=await r.json();
  (d.messages||[]).forEach(m=>{
@@ -439,35 +864,39 @@ async function fetchSince(){
   seen.add(m.id);lastId=Math.max(lastId,m.id);all.push(m);
   if(m.to&&m.fromId&&m.fromId!==myId)partner(m.fromId,m.name);
   if(m.to&&m.to!==myId)partner(m.to);});
+ if(d.identities)applyIdentities(d.identities);
  showPresence(d.presence||[]);
  render();}
 async function heartbeat(){
  if(!myName)return;
  try{const r=await fetch('/api/presence',{method:'POST',
-  headers:{'Content-Type':'application/json'},
+  headers:authHeaders(),
   body:JSON.stringify({id:myId,name:myName})});
-  if(r.ok)showPresence((await r.json()).presence||[]);}catch(e){}}
+  if(r.ok){const d=await r.json();
+   if(d.identities)applyIdentities(d.identities);
+   showPresence(d.presence||[]);}}catch(e){}}
 let polling=null;
 function startPolling(){
  if(polling)return;
  polling=setInterval(()=>fetchSince().catch(()=>{}),3000);}
 function startStream(){
  try{
-  const es=new EventSource('/api/stream?me='+
-   encodeURIComponent(myId));
+  let url='/api/stream?me='+encodeURIComponent(myId);
+  if(account)url+='&token='+encodeURIComponent(account.token);
+  const es=new EventSource(url);stream=es;
   es.onmessage=e=>{try{addMsg(JSON.parse(e.data));}catch(err){}};
   es.onerror=()=>{startPolling();};
  }catch(e){startPolling();}}
 async function send(){
  const text=$('text').value.trim();
  if(!text)return;
- if(!myName){showNamebar(true);return;}
+ if(!myName){showPanel(mode==='guest'?'guest':'welcome');return;}
  $('err').classList.add('hidden');
  const payload={name:myName,text:text,fromId:myId};
  if(view!=='everyone'&&view!=='dms')payload.to=view;
  try{
   const r=await fetch('/api/messages',{method:'POST',
-   headers:{'Content-Type':'application/json'},
+   headers:authHeaders(),
    body:JSON.stringify(payload)});
   const d=await r.json();
   if(!r.ok)throw new Error(d.error||'send failed');
@@ -478,6 +907,7 @@ async function send(){
 $('send').onclick=send;
 $('text').addEventListener('keydown',e=>{
  if(e.key==='Enter')send();});
+if(!account&&(myBase||myName))registerName(myBase||myName,false);
 fetchSince().catch(()=>startPolling());
 startStream();
 heartbeat();setInterval(heartbeat,10000);
@@ -512,9 +942,19 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def clean_name(raw):
-        if not isinstance(raw, str):
-            return ""
-        return " ".join(raw.split())[:MAX_NAME].strip()
+        return clean_base_name(raw)[:MAX_NAME]
+
+    def token(self, data=None, query=None):
+        """Session token: Authorization header, JSON body, or query
+        (EventSource cannot set headers, so SSE uses the query)."""
+        auth = self.headers.get("Authorization") or ""
+        if auth.startswith("Bearer "):
+            return auth[7:].strip()
+        if isinstance(data, dict) and data.get("token"):
+            return data["token"]
+        if query and (query.get("token") or [None])[0]:
+            return query["token"][0]
+        return None
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -533,13 +973,25 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 since = 0
             me = valid_id((query.get("me") or [None])[0])
+            if me and not authorized_for(me, self.token(query=query)):
+                self.send_json(401, {"error": "log in to see your "
+                                              "private chats"})
+                return
             with LOCK:
                 msgs = [m for m in MESSAGES
                         if m["id"] > since and visible_to(m, me)]
-            self.send_json(200, {"messages": msgs[-SERVE_LAST:],
-                                 "presence": presence_list()})
+            self.send_json(200, {
+                "messages": [resolved(m) for m in msgs[-SERVE_LAST:]],
+                "presence": presence_list(),
+                "identities": identities_map()})
+        elif path == "/api/identities":
+            self.send_json(200, {"identities": identities_map()})
         elif path == "/api/stream":
-            self.stream(valid_id((query.get("me") or [None])[0]))
+            me = valid_id((query.get("me") or [None])[0])
+            if me and not authorized_for(me, self.token(query=query)):
+                self.send_json(401, {"error": "log in first"})
+                return
+            self.stream(me)
         else:
             self.send_error(404)
 
@@ -596,7 +1048,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {
                         "error": "you can't private-message yourself"})
                     return
-            if not name:
+            if from_id and not authorized_for(
+                    from_id, self.token(data)):
+                self.send_json(401, {"error": "log in to post as "
+                                              "that account"})
+                return
+            if from_id:
+                touch_presence(from_id, name)
+                name = display_name(from_id, name or "Guest")
+            elif not name:
                 self.send_json(400, {"error": "pick a display name first"})
                 return
             if not text:
@@ -610,14 +1070,93 @@ class Handler(BaseHTTPRequestHandler):
                 name, text, from_id, to)})
         elif path == "/api/presence":
             data = self.read_json() or {}
-            touch_presence(valid_id(data.get("id")),
-                           self.clean_name(data.get("name")))
-            self.send_json(200, {"presence": presence_list()})
+            cid = valid_id(data.get("id"))
+            if cid and not authorized_for(cid, self.token(data)):
+                self.send_json(401, {"error": "log in first"})
+                return
+            touch_presence(cid, self.clean_name(data.get("name")))
+            self.send_json(200, {"presence": presence_list(),
+                                 "identities": identities_map()})
+        elif path == "/api/identity":
+            data = self.read_json()
+            if data is None:
+                self.send_json(400, {"error": "invalid request"})
+                return
+            cid = valid_id(data.get("id"))
+            if not cid:
+                self.send_json(400, {"error": "invalid id"})
+                return
+            if is_account_id(cid):
+                self.send_json(403, {"error": "account names are "
+                                              "their username"})
+                return
+            base = clean_base_name(data.get("name"))
+            if not base:
+                self.send_json(400, {"error": "pick a display name first"})
+                return
+            if len(base) > MAX_NAME:
+                self.send_json(400, {
+                    "error": f"name too long (max {MAX_NAME} characters)"})
+                return
+            rec = register_identity(cid, base)
+            touch_presence(cid)
+            self.send_json(200, {
+                "id": cid, "name": rec["name"],
+                "displayName": rec["displayName"],
+                "suffixed": rec["displayName"] != rec["name"],
+                "presence": presence_list(),
+                "identities": identities_map()})
+        elif path in ("/api/register", "/api/login"):
+            data = self.read_json()
+            if data is None:
+                self.send_json(400, {"error": "invalid request"})
+                return
+            username = data.get("username")
+            password = data.get("password")
+            username = username.strip() if isinstance(username, str) \
+                else ""
+            password = password if isinstance(password, str) else ""
+            if not USERNAME_RE.match(username):
+                self.send_json(400, {"error": "username must be 2-30 "
+                    "letters, numbers, - or _, starting with a letter "
+                    "or number"})
+                return
+            if not 4 <= len(password) <= 200:
+                self.send_json(400, {"error": "password must be at "
+                                              "least 4 characters"})
+                return
+            if path == "/api/register":
+                error, lower = create_account(username, password)
+                if error:
+                    self.send_json(409, {"error": error})
+                    return
+            else:
+                lower = username.lower()
+                if not check_password(lower, password):
+                    self.send_json(401, {"error": "wrong username or "
+                                                  "password"})
+                    return
+                ensure_account_identity(lower)
+            token = new_session(lower)
+            touch_presence(account_id(lower))
+            self.send_json(200, {
+                "username": ACCOUNTS[lower]["username"],
+                "id": account_id(lower), "token": token,
+                "presence": presence_list(),
+                "identities": identities_map()})
+        elif path == "/api/logout":
+            data = self.read_json() or {}
+            drop_session(self.token(data))
+            self.send_json(200, {"ok": True})
         else:
             self.send_error(404)
 
 
 if __name__ == "__main__":
     os.makedirs(DATA_DIR, exist_ok=True)
+    load_identities()
+    load_accounts()
+    for lower in list(ACCOUNTS):
+        ensure_account_identity(lower)
     load_history()
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
