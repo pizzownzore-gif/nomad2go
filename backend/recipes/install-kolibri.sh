@@ -10,9 +10,12 @@ wget -q --show-progress -O "$APP_DIR/kolibri.pex" "$URL"
 chmod +x "$APP_DIR/kolibri.pex"
 cat > "$APP_DIR/run.sh" <<'RUN'
 #!/usr/bin/env bash
-# args: port appDir dataDir
+# args: port appDir dataDir host
+# Kolibri has no --listen-address CLI flag; bind address is the
+# [Deployment] LISTEN_ADDRESS option, settable via env var.
 export KOLIBRI_HOME="$3"
-exec python3 "$2/kolibri.pex" start --foreground --port "$1" --listen-address "${4:-127.0.0.1}"
+export KOLIBRI_LISTEN_ADDRESS="${4:-127.0.0.1}"
+exec python3 "$2/kolibri.pex" start --foreground --port "$1"
 RUN
 chmod +x "$APP_DIR/run.sh"
 echo "==> Kolibri installed. First open runs facility setup;"
