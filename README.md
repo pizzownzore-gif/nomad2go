@@ -138,6 +138,12 @@ it's the list we're working toward, roughly in order:
 - **Built-in AI chat** — chat with the local Ollama model right in
   the dashboard. (For now, the Ollama card links a tested external
   client app.)
+- **Other countries & languages** — right now maps cover the US and
+  the guides/Wikipedia defaults are English/US-flavored. The plan:
+  map regions for other countries, Wikipedia and survival content in
+  other languages, and region-appropriate defaults (units, emergency
+  numbers). Forks for specific countries are welcome under the
+  license — an Australian version is already being discussed.
 - **Ask your library** — let the local AI search your offline
   content (Wikipedia, survival guides, your own documents) and
   answer from it with citations, the way Project N.O.M.A.D. does
