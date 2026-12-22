@@ -185,7 +185,7 @@
   "recipe": "recipes/install-maps.sh",
   "startCommand": "cp -f {baseDir}/services/maps/index.html {baseDir}/services/maps/server.py {appDir}/ 2>/dev/null; python3 {appDir}/server.py {port} {appDir} {dataDir} {host}",
   "env": {},
-  "hint": "Pick your state at install; reinstall to change region. Tap Add pin to save water, shelter and rally points on the phone. Map data \u00a9 OpenStreetMap contributors, via Protomaps.",
+  "hint": "Pick your state at install; reinstall to change region. Tap Add pin to save water, shelter and rally points on the phone. 📡 Mesh shows public Meshtastic nodes — refresh while online, cached for offline. Map data \u00a9 OpenStreetMap contributors, via Protomaps.",
   "installOptions": [
    {
     "id": "alabama",

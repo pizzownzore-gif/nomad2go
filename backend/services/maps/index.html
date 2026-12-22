@@ -11,6 +11,8 @@ html,body,#map{margin:0;height:100%}
 #pins-bar{position:absolute;z-index:3;left:8px;top:8px;display:flex;gap:6px;font:14px system-ui}
 #pins-bar button{border:0;border-radius:8px;padding:9px 12px;background:#1c2733;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
 #pins-bar button.active{background:#b7791f}
+#mesh-status{position:absolute;z-index:3;left:8px;bottom:34px;background:rgba(255,255,255,.92);padding:5px 9px;font:12px system-ui;border-radius:6px;display:none;max-width:80%}
+.mesh-dot{width:12px;height:12px;border-radius:50%;background:#0e9f8a;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45);cursor:pointer}
 #pins-list{position:absolute;z-index:3;left:8px;top:54px;max-height:60%;overflow:auto;background:rgba(255,255,255,.96);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.35);font:14px system-ui;min-width:190px;display:none}
 #pins-list div{padding:9px 12px;border-bottom:1px solid #e3e3e3;cursor:pointer}
 #pins-list div:last-child{border-bottom:0}
@@ -32,7 +34,10 @@ html,body,#map{margin:0;height:100%}
 <div id="pins-bar">
   <button id="add-pin" type="button">📍 Add pin</button>
   <button id="list-pins" type="button">Pins</button>
+  <button id="mesh-toggle" type="button">📡 Mesh</button>
+  <button id="mesh-refresh" type="button" style="display:none">↻ Refresh nodes</button>
 </div>
+<div id="mesh-status"></div>
 <div id="pins-list"></div>
 <div id="beacon">
   <div id="beacon-arrow">⬆</div>
@@ -291,6 +296,93 @@ map.on('load', function () {
     paint: { 'line-color': '#c0392b', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
   drawBeaconLine();
 });
+
+// --- Meshtastic public node pins (cached on the phone via /api/mesh) ---
+var meshOn = localStorage.getItem('mesh-layer') === '1';
+var meshMarkers = [];
+var meshData = null;
+
+function relTime(iso) {
+  if (!iso) return 'unknown';
+  var t = Date.parse(iso);
+  if (isNaN(t)) return 'unknown';
+  var mins = Math.round((Date.now() - t) / 60000);
+  if (mins < 2) return 'just now';
+  if (mins < 60) return mins + ' min ago';
+  if (mins < 60 * 48) return Math.round(mins / 60) + ' h ago';
+  return Math.round(mins / 1440) + ' days ago';
+}
+
+function meshStatus(text) {
+  var el = document.getElementById('mesh-status');
+  el.textContent = text;
+  el.style.display = meshOn ? 'block' : 'none';
+}
+
+function renderMesh() {
+  meshMarkers.forEach(function (m) { m.remove(); });
+  meshMarkers = [];
+  var btn = document.getElementById('mesh-toggle');
+  btn.classList.toggle('active', meshOn);
+  document.getElementById('mesh-refresh').style.display = meshOn ? '' : 'none';
+  if (!meshOn) { meshStatus(''); return; }
+  if (!meshData) { meshStatus('Mesh nodes: loading cached…'); return; }
+  (meshData.nodes || []).forEach(function (n) {
+    var el = document.createElement('div');
+    el.className = 'mesh-dot';
+    var lines = '<div class="pin-form"><strong>📡 ' + esc(n.name) + '</strong>';
+    if (n.shortName) lines += ' (' + esc(n.shortName) + ')';
+    lines += '<br>Last heard ' + esc(relTime(n.lastHeard));
+    if (n.hardware) lines += '<br>' + esc(n.hardware);
+    if (n.role) lines += ' · ' + esc(n.role);
+    if (n.distanceKm != null) lines += '<br>' + n.distanceKm + ' km from refresh point';
+    lines += '<br><small>Node data: Meshtastic public map</small></div>';
+    var popup = new maplibregl.Popup({ offset: 10 }).setHTML(lines);
+    meshMarkers.push(new maplibregl.Marker({ element: el })
+      .setLngLat([n.lng, n.lat]).setPopup(popup).addTo(map));
+  });
+  var when = meshData.fetchedAt
+    ? new Date(meshData.fetchedAt * 1000).toLocaleString() : 'never';
+  var msg = 'Mesh nodes: ' + (meshData.nodes || []).length +
+    ' within ' + (meshData.radiusKm || 150) + ' km · updated ' + when;
+  if (meshData.error) msg = 'Offline — showing cached nodes from ' + when;
+  if (!meshData.fetchedAt) msg = 'No mesh nodes cached yet — tap ↻ Refresh nodes while online.';
+  meshStatus(msg);
+}
+
+function loadMesh() {
+  fetch('/api/mesh').then(function (r) { return r.json(); }).then(function (d) {
+    meshData = d;
+    renderMesh();
+  }).catch(function () { meshStatus('Mesh nodes: could not load cache'); });
+}
+
+document.getElementById('mesh-toggle').onclick = function () {
+  meshOn = !meshOn;
+  localStorage.setItem('mesh-layer', meshOn ? '1' : '0');
+  renderMesh();
+  if (meshOn && !meshData) loadMesh();
+};
+
+document.getElementById('mesh-refresh').onclick = function () {
+  var btn = document.getElementById('mesh-refresh');
+  btn.disabled = true;
+  btn.textContent = '↻ Refreshing…';
+  var c = myPos || map.getCenter();
+  var body = { lat: c.lat, lng: c.lng, radiusKm: 150 };
+  fetch('/api/mesh/refresh', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { meshData = d; renderMesh(); })
+    .catch(function () {
+      if (meshData) { meshData.error = 'offline'; renderMesh(); }
+      else meshStatus('Offline — no cached mesh nodes yet.');
+    })
+    .then(function () { btn.disabled = false; btn.textContent = '↻ Refresh nodes'; });
+};
+
+if (meshOn) loadMesh();
+renderMesh();
 
 loadPins();
 </script>

@@ -133,6 +133,10 @@ other devices should open, like `http://192.168.1.50:8080/`.
   `~/pocket-nomad/data/chat/`, and start it again.
   Forgot a password? There's no email reset offline — the host
   owner can reset accounts in the chat data folder.
+- **Offline Maps** can show public **Meshtastic** node pins: tap
+  📡 Mesh, then ↻ Refresh nodes while online to cache nodes near
+  you (node data: Meshtastic public map); offline, the map shows
+  the cached pins with their last-updated time.
 - Other devices get a read-only dashboard: they can open and use
   shared services, but install/start/stop controls only work from
   the phone itself.
@@ -160,6 +164,11 @@ it's the list we're working toward, roughly in order:
   other languages, and region-appropriate defaults (units, emergency
   numbers). Forks for specific countries are welcome under the
   license — an Australian version is already being discussed.
+- **Your own Meshtastic node** — Offline Maps already shows public
+  Meshtastic node pins (refresh while online, cached for offline).
+  Next: plug your own LoRa radio into the phone (USB/Bluetooth) to
+  see the mesh around you with no internet at all, and send/receive
+  mesh messages from the dashboard.
 - **Ask your library** — let the local AI search your offline
   content (Wikipedia, survival guides, your own documents) and
   answer from it with citations, the way Project N.O.M.A.D. does
