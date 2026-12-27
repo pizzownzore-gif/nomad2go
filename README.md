@@ -134,10 +134,12 @@ other devices should open, like `http://192.168.1.50:8080/`.
   Forgot a password? There's no email reset offline — the host
   owner can reset accounts in the chat data folder.
 - **Offline Maps** does **offline turn-by-turn routing** (Valhalla):
-  tap 🧭 Routing and download a state routing pack once (Georgia:
-  ~220 MB download, ~585 MB on the phone), then long-press the map
-  or tap Directions on a pin/mesh node for driving, walking or
-  cycling directions with no signal. More states coming.
+  tap 🧭 Routing and pick your state once: its map downloads from
+  Geofabrik and the routing tiles build on the phone itself
+  (Georgia: ~344 MB download on Wi-Fi, a few minutes to build,
+  ~585 MB kept; the download is deleted after). All 50 states + DC.
+  Then long-press the map or tap Directions on a pin/mesh node for
+  driving, walking or cycling directions with no signal.
 - **Offline Maps** can show public **Meshtastic** node pins: tap
   📡 Mesh, then ↻ Refresh nodes while online to cache nodes near
   you (node data: Meshtastic public map); offline, the map shows

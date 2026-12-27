@@ -514,7 +514,8 @@ function renderRouting() {
   var panel = document.getElementById('routing-panel');
   if (!routingData) { panel.innerHTML = '<strong>🧭 Offline routing</strong><br>Loading…'; return; }
   var html = '<strong>🧭 Offline turn-by-turn routing</strong>' +
-    '<br>Download a state routing pack once, then get driving / ' +
+    '<br>Pick your state once — its map downloads and builds on ' +
+    'this phone (Wi-Fi recommended, takes a few minutes) — then get driving / ' +
     'walking / cycling directions offline. Long-press the map or tap ' +
     'Directions on a pin or mesh node.';
   routingData.packs.forEach(function (pack) {
@@ -529,7 +530,7 @@ function renderRouting() {
       }
     } else if (routingData.canManage) {
       html += ' <button data-dl-pack="' + pack.id +
-        '">Download routing pack</button>';
+        '">Download &amp; build</button>';
     } else {
       html += ' · not installed (download from the host phone)';
     }
@@ -541,6 +542,7 @@ function renderRouting() {
     html += '<div>Downloading… ' + (dl.downloaded / 1048576).toFixed(0) +
       (dl.total ? ' / ' + (dl.total / 1048576).toFixed(0) : '') + ' MB</div>';
   }
+  if (dl.state === 'building') html += '<div>Building routing tiles on this phone… this takes a few minutes, keep the backend running.</div>';
   if (dl.state === 'error') html += '<div>⚠️ ' + esc(dl.error || 'download failed') + '</div>';
   html += '<div><button class="danger" id="routing-close">Close</button></div>';
   panel.innerHTML = html;
@@ -575,7 +577,8 @@ function loadRouting() {
 function pollRouting() {
   loadRouting().then(function (d) {
     if (d && (d.download.state === 'engine' ||
-              d.download.state === 'downloading')) {
+              d.download.state === 'downloading' ||
+              d.download.state === 'building')) {
       setTimeout(pollRouting, 1500);
     } else if (d && d.download.state === 'done' && routeDest) {
       fetchRoute();

@@ -20,13 +20,14 @@ Offline turn-by-turn routing (Valhalla):
   POST /api/routing/download  -> {id} download pack + engine. Local-only.
   POST /api/routing/delete    -> {id} remove pack. Local-only.
   POST /api/route             -> {from,to,costing} route via installed pack
-Routing packs are prebuilt Valhalla tile tars (GitHub Release assets)
-stored in <data_dir>/routing/. The engine is pyvalhalla (aarch64 wheel)
+Routing packs are built on the phone: the state OSM extract is
+downloaded from Geofabrik, Valhalla tiles are built locally, and
+only the tile tar stays in <data_dir>/routing/. The engine is pyvalhalla (aarch64 wheel)
 installed into <app_dir>/.venv by the recipe or on first pack download.
 Remote shared-mode viewers may route; only local may download/delete.
 """
 import glob
-import gzip
+import shutil
 import json
 import math
 import os
@@ -147,10 +148,159 @@ def fetch_mesh(lat, lng, radius_km):
 ROUTING_DIR = os.path.join(DATA_DIR, "routing")
 ROUTING_LOCK = threading.Lock()
 ROUTING_PACKS = [
+    {"id": "alabama", "name": "Alabama",
+     "url": "https://download.geofabrik.de/north-america/us/alabama-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "alaska", "name": "Alaska",
+     "url": "https://download.geofabrik.de/north-america/us/alaska-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "arizona", "name": "Arizona",
+     "url": "https://download.geofabrik.de/north-america/us/arizona-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "arkansas", "name": "Arkansas",
+     "url": "https://download.geofabrik.de/north-america/us/arkansas-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "california", "name": "California",
+     "url": "https://download.geofabrik.de/north-america/us/california-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "colorado", "name": "Colorado",
+     "url": "https://download.geofabrik.de/north-america/us/colorado-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "connecticut", "name": "Connecticut",
+     "url": "https://download.geofabrik.de/north-america/us/connecticut-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "delaware", "name": "Delaware",
+     "url": "https://download.geofabrik.de/north-america/us/delaware-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "district-of-columbia", "name": "District of Columbia",
+     "url": "https://download.geofabrik.de/north-america/us/district-of-columbia-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "florida", "name": "Florida",
+     "url": "https://download.geofabrik.de/north-america/us/florida-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
     {"id": "georgia", "name": "Georgia",
-     "url": "https://github.com/pizzownzore-gif/nomad2go/releases/"
-            "download/routing-v1/georgia-tiles.tar.gz",
-     "size": "~220 MB download, ~585 MB on phone"},
+     "url": "https://download.geofabrik.de/north-america/us/georgia-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "hawaii", "name": "Hawaii",
+     "url": "https://download.geofabrik.de/north-america/us/hawaii-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "idaho", "name": "Idaho",
+     "url": "https://download.geofabrik.de/north-america/us/idaho-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "illinois", "name": "Illinois",
+     "url": "https://download.geofabrik.de/north-america/us/illinois-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "indiana", "name": "Indiana",
+     "url": "https://download.geofabrik.de/north-america/us/indiana-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "iowa", "name": "Iowa",
+     "url": "https://download.geofabrik.de/north-america/us/iowa-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "kansas", "name": "Kansas",
+     "url": "https://download.geofabrik.de/north-america/us/kansas-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "kentucky", "name": "Kentucky",
+     "url": "https://download.geofabrik.de/north-america/us/kentucky-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "louisiana", "name": "Louisiana",
+     "url": "https://download.geofabrik.de/north-america/us/louisiana-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "maine", "name": "Maine",
+     "url": "https://download.geofabrik.de/north-america/us/maine-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "maryland", "name": "Maryland",
+     "url": "https://download.geofabrik.de/north-america/us/maryland-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "massachusetts", "name": "Massachusetts",
+     "url": "https://download.geofabrik.de/north-america/us/massachusetts-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "michigan", "name": "Michigan",
+     "url": "https://download.geofabrik.de/north-america/us/michigan-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "minnesota", "name": "Minnesota",
+     "url": "https://download.geofabrik.de/north-america/us/minnesota-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "mississippi", "name": "Mississippi",
+     "url": "https://download.geofabrik.de/north-america/us/mississippi-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "missouri", "name": "Missouri",
+     "url": "https://download.geofabrik.de/north-america/us/missouri-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "montana", "name": "Montana",
+     "url": "https://download.geofabrik.de/north-america/us/montana-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "nebraska", "name": "Nebraska",
+     "url": "https://download.geofabrik.de/north-america/us/nebraska-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "nevada", "name": "Nevada",
+     "url": "https://download.geofabrik.de/north-america/us/nevada-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "new-hampshire", "name": "New Hampshire",
+     "url": "https://download.geofabrik.de/north-america/us/new-hampshire-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "new-jersey", "name": "New Jersey",
+     "url": "https://download.geofabrik.de/north-america/us/new-jersey-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "new-mexico", "name": "New Mexico",
+     "url": "https://download.geofabrik.de/north-america/us/new-mexico-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "new-york", "name": "New York",
+     "url": "https://download.geofabrik.de/north-america/us/new-york-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "north-carolina", "name": "North Carolina",
+     "url": "https://download.geofabrik.de/north-america/us/north-carolina-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "north-dakota", "name": "North Dakota",
+     "url": "https://download.geofabrik.de/north-america/us/north-dakota-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "ohio", "name": "Ohio",
+     "url": "https://download.geofabrik.de/north-america/us/ohio-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "oklahoma", "name": "Oklahoma",
+     "url": "https://download.geofabrik.de/north-america/us/oklahoma-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "oregon", "name": "Oregon",
+     "url": "https://download.geofabrik.de/north-america/us/oregon-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "pennsylvania", "name": "Pennsylvania",
+     "url": "https://download.geofabrik.de/north-america/us/pennsylvania-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "rhode-island", "name": "Rhode Island",
+     "url": "https://download.geofabrik.de/north-america/us/rhode-island-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "south-carolina", "name": "South Carolina",
+     "url": "https://download.geofabrik.de/north-america/us/south-carolina-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "south-dakota", "name": "South Dakota",
+     "url": "https://download.geofabrik.de/north-america/us/south-dakota-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "tennessee", "name": "Tennessee",
+     "url": "https://download.geofabrik.de/north-america/us/tennessee-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "texas", "name": "Texas",
+     "url": "https://download.geofabrik.de/north-america/us/texas-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "utah", "name": "Utah",
+     "url": "https://download.geofabrik.de/north-america/us/utah-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "vermont", "name": "Vermont",
+     "url": "https://download.geofabrik.de/north-america/us/vermont-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "virginia", "name": "Virginia",
+     "url": "https://download.geofabrik.de/north-america/us/virginia-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "washington", "name": "Washington",
+     "url": "https://download.geofabrik.de/north-america/us/washington-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "west-virginia", "name": "West Virginia",
+     "url": "https://download.geofabrik.de/north-america/us/west-virginia-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "wisconsin", "name": "Wisconsin",
+     "url": "https://download.geofabrik.de/north-america/us/wisconsin-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
+    {"id": "wyoming", "name": "Wyoming",
+     "url": "https://download.geofabrik.de/north-america/us/wyoming-latest.osm.pbf",
+     "size": "state map download + on-phone build (Wi-Fi, ~10 min)"},
 ]
 PYVALHALLA_VERSION = "3.9.3"
 ROUTE_DL = {"state": "idle", "pack": None, "downloaded": 0, "total": 0,
@@ -195,7 +345,7 @@ def routing_status(can_manage):
     packs = []
     for pack in ROUTING_PACKS:
         path = pack_path(pack["id"])
-        installed = os.path.isfile(path)
+        installed = os.path.isfile(path) and os.path.getsize(path) > 0
         packs.append({
             "id": pack["id"], "name": pack["name"], "size": pack["size"],
             "installed": installed,
@@ -205,35 +355,80 @@ def routing_status(can_manage):
             "canManage": can_manage, "download": dict(ROUTE_DL)}
 
 
+def _valhalla_bin(name):
+    for pat in (os.path.join(APP_DIR, ".venv", "lib", "python*",
+                             "site-packages", "valhalla", "bin", name),
+                os.path.join(APP_DIR, "pylibs", "valhalla", "bin", name)):
+        for path in glob.glob(pat):
+            if os.path.isfile(path):
+                return path
+    return name
+
+
 def download_pack(pack):
+    """Download the state OSM extract from Geofabrik and build Valhalla
+    tiles on the phone. No prebuilt pack hosting needed; the extract is
+    deleted after the build, only the tile tar stays."""
+    extract = os.path.join(ROUTING_DIR, pack["id"] + ".osm.pbf")
+    tiles_dir = os.path.join(ROUTING_DIR, "build-" + pack["id"])
     try:
         ROUTE_DL.update(state="engine", pack=pack["id"], downloaded=0,
                         total=0, error=None)
         ensure_engine()
         ROUTE_DL.update(state="downloading")
         os.makedirs(ROUTING_DIR, exist_ok=True)
-        tmp = pack_path(pack["id"]) + ".part"
+        tmp = extract + ".part"
         req = Request(pack["url"],
                       headers={"User-Agent": "nomad2go-routing"})
         done = 0
         with urlopen(req, timeout=120) as resp:
             ROUTE_DL["total"] = int(resp.headers.get("Content-Length") or 0)
-            stream = gzip.GzipFile(fileobj=resp) \
-                if pack["url"].endswith(".gz") else resp
             with open(tmp, "wb") as f:
                 while True:
-                    chunk = stream.read(262144)
+                    chunk = resp.read(262144)
                     if not chunk:
                         break
                     f.write(chunk)
                     done += len(chunk)
                     ROUTE_DL["downloaded"] = done
-        os.replace(tmp, pack_path(pack["id"]))
+        os.replace(tmp, extract)
+        ROUTE_DL.update(state="building")
+        os.makedirs(tiles_dir, exist_ok=True)
+        open(pack_path(pack["id"]), "ab").close()  # get_config wants it to exist
+        from valhalla import get_config
+        cfg = get_config(tile_dir=tiles_dir,
+                         tile_extract=pack_path(pack["id"]))
+        cfg_path = os.path.join(ROUTING_DIR, pack["id"] + "-config.json")
+        with open(cfg_path, "w") as f:
+            json.dump(cfg, f)
+        subprocess.run([_valhalla_bin("valhalla_build_tiles"),
+                        "-c", cfg_path, extract],
+                       check=True, timeout=7200,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        extract_bin = os.path.join(APP_DIR, ".venv", "bin",
+                                   "valhalla_build_extract")
+        if not os.path.isfile(extract_bin):
+            extract_bin = _valhalla_bin("valhalla_build_extract")
+        subprocess.run([extract_bin, "-c", cfg_path, "-O"],
+                       check=True, timeout=1800,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         _ACTORS.pop(pack["id"], None)
         ROUTE_DL.update(state="done")
     except Exception as e:
+        try:
+            if os.path.getsize(pack_path(pack["id"])) == 0:
+                os.remove(pack_path(pack["id"]))
+        except OSError:
+            pass
         ROUTE_DL.update(state="error",
                         error="%s: %s" % (type(e).__name__, e))
+    finally:
+        for path in (extract, extract + ".part"):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        shutil.rmtree(tiles_dir, ignore_errors=True)
 
 
 def decode_polyline6(shape):
