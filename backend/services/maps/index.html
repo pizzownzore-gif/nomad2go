@@ -32,6 +32,9 @@ html,body,#map{margin:0;height:100%}
 #route-panel button.seg.active{background:#b7791f}
 #route-maneuvers{margin:8px 0;padding-left:22px}
 #route-maneuvers li{margin:5px 0}
+#routing-panel select{width:100%;box-sizing:border-box;margin:6px 0;padding:10px;border-radius:8px;border:1px solid #556;font:15px system-ui}
+#routing-error{display:none;background:#5c1a1a;border:1px solid #c0392b;color:#ffd7d7;border-radius:8px;padding:10px 12px;margin:10px 0;white-space:pre-wrap;word-break:break-word}
+#routing-warn{display:none;background:#5c4a1a;border:1px solid #b7791f;color:#ffe9b8;border-radius:8px;padding:10px 12px;margin:10px 0}
 #beacon button{border:0;border-radius:8px;padding:9px 12px;background:#a33;color:#fff;cursor:pointer}
 </style>
 </head>
@@ -510,75 +513,221 @@ map.on('contextmenu', function (e) {
   startRoute({ name: 'map point', lat: e.lngLat.lat, lng: e.lngLat.lng });
 });
 
+var routingSelected = localStorage.getItem('routing-pack') || 'georgia';
+var routingError = '';
+
+function showRoutingError(msg) {
+  routingError = msg || '';
+  var el = document.getElementById('routing-error');
+  if (el) {
+    el.textContent = routingError ? '⚠️ ' + routingError : '';
+    el.style.display = routingError ? 'block' : 'none';
+  }
+}
+
+function routingBusy() {
+  var dl = (routingData && routingData.download) || {};
+  return dl.state === 'engine' || dl.state === 'downloading' ||
+         dl.state === 'building';
+}
+
+function packOptions(kind) {
+  return routingData.packs.filter(function (p) { return p.kind === kind; })
+    .map(function (p) {
+      return '<option value="' + p.id + '"' +
+        (p.id === routingSelected ? ' selected' : '') + '>' +
+        esc(p.name) + (p.installed ? ' ✅' : '') + '</option>';
+    }).join('');
+}
+
 function renderRouting() {
   var panel = document.getElementById('routing-panel');
-  if (!routingData) { panel.innerHTML = '<strong>🧭 Offline routing</strong><br>Loading…'; return; }
-  var html = '<strong>🧭 Offline turn-by-turn routing</strong>' +
-    '<br>Pick your state once — its map downloads and builds on ' +
-    'this phone (Wi-Fi recommended, takes a few minutes) — then get driving / ' +
-    'walking / cycling directions offline. Long-press the map or tap ' +
-    'Directions on a pin or mesh node.';
-  routingData.packs.forEach(function (pack) {
-    html += '<div style="margin-top:10px"><strong>' + esc(pack.name) +
-      '</strong> · ' + esc(pack.size);
-    if (pack.installed) {
-      html += ' · ✅ installed (' +
-        (pack.installedBytes / 1048576).toFixed(0) + ' MB)';
-      if (routingData.canManage) {
-        html += ' <button class="danger" data-del-pack="' + pack.id +
-          '">Delete</button>';
-      }
-    } else if (routingData.canManage) {
-      html += ' <button data-dl-pack="' + pack.id +
-        '">Download &amp; build</button>';
-    } else {
-      html += ' · not installed (download from the host phone)';
-    }
-    html += '</div>';
-  });
-  var dl = routingData.download || {};
-  if (dl.state === 'engine') html += '<div>Setting up routing engine…</div>';
-  if (dl.state === 'downloading') {
-    html += '<div>Downloading… ' + (dl.downloaded / 1048576).toFixed(0) +
-      (dl.total ? ' / ' + (dl.total / 1048576).toFixed(0) : '') + ' MB</div>';
+  if (!routingData) {
+    panel.innerHTML = '<strong>🧭 Offline routing</strong><br>Loading…' +
+      '<div id="routing-error"></div>';
+    showRoutingError(routingError);
+    return;
   }
-  if (dl.state === 'building') html += '<div>Building routing tiles on this phone… this takes a few minutes, keep the backend running.</div>';
-  if (dl.state === 'error') html += '<div>⚠️ ' + esc(dl.error || 'download failed') + '</div>';
+  var dl = routingData.download || {};
+  var busy = routingBusy();
+  var html = '<strong>🧭 Offline turn-by-turn routing</strong>' +
+    '<br>Pick a state or region once — its map downloads and builds on ' +
+    'this phone (Wi-Fi recommended) — then get driving / walking / ' +
+    'cycling directions offline. Long-press the map or tap Directions ' +
+    'on a pin or mesh node.' +
+    '<div id="routing-error"></div>';
+
+  var installed = routingData.packs.filter(function (p) { return p.installed; });
+  if (installed.length) {
+    html += '<div style="margin-top:10px"><strong>Installed</strong></div>';
+    installed.forEach(function (pack) {
+      html += '<div style="margin-top:6px">✅ <strong>' + esc(pack.name) +
+        '</strong> (' + (pack.installedBytes / 1048576).toFixed(0) + ' MB)';
+      if (routingData.canManage) {
+        html += ' <button class="danger" data-del-pack="' + pack.id + '"' +
+          (busy && dl.pack === pack.id ? ' disabled' : '') + '>Delete</button>';
+      }
+      html += '</div>';
+    });
+  }
+
+  if (!routingData.canManage) {
+    html += '<div style="margin-top:10px">Adding or deleting routing ' +
+      'packs only works on the host phone itself — open Offline Maps ' +
+      'from the dashboard on the host, not via a shared/LAN link. ' +
+      'You can still get directions with installed packs.</div>';
+  } else {
+    html += '<div style="margin-top:12px"><strong>Add routing</strong>' +
+      '<select id="routing-select">' +
+      '<optgroup label="States">' + packOptions('state') + '</optgroup>' +
+      '<optgroup label="Regions">' + packOptions('region') + '</optgroup>' +
+      '<optgroup label="Whole country">' + packOptions('us') + '</optgroup>' +
+      '</select>' +
+      '<div id="routing-pack-info"></div>' +
+      '<div id="routing-warn"></div>' +
+      '<button id="routing-add"' + (busy ? ' disabled' : '') +
+      '>⬇ Add routing pack</button></div>';
+  }
+
+  if (dl.state === 'engine') {
+    html += '<div>Setting up routing engine for ' + esc(dl.packName || '') +
+      '… (first time only, downloads ~35 MB)</div>';
+  }
+  if (dl.state === 'downloading') {
+    html += '<div>Downloading ' + esc(dl.packName || '') + '… ' +
+      (dl.downloaded / 1048576).toFixed(0) +
+      (dl.total ? ' / ' + (dl.total / 1048576).toFixed(0) + ' MB (' +
+        Math.floor(dl.downloaded * 100 / dl.total) + '%)' : ' MB') + '</div>';
+  }
+  if (dl.state === 'building') {
+    html += '<div>Building ' + esc(dl.packName || '') +
+      ' routing tiles on this phone… this takes a few minutes ' +
+      '(regions/US much longer). Keep the backend running and the ' +
+      'phone plugged in.</div>';
+  }
+  if (dl.state === 'done') {
+    html += '<div>✅ ' + esc(dl.packName || 'Pack') +
+      ' routing pack ready.</div>';
+  }
   html += '<div><button class="danger" id="routing-close">Close</button></div>';
   panel.innerHTML = html;
+  showRoutingError(routingError ||
+    (dl.state === 'error' ? (dl.error || 'download failed') : ''));
+
   panel.querySelector('#routing-close').onclick = function () {
     panel.style.display = 'none';
   };
-  panel.querySelectorAll('[data-dl-pack]').forEach(function (btn) {
-    btn.onclick = function () {
+
+  var sel = panel.querySelector('#routing-select');
+  if (sel) {
+    var info = panel.querySelector('#routing-pack-info');
+    var warn = panel.querySelector('#routing-warn');
+    var addBtn = panel.querySelector('#routing-add');
+    function syncSelection() {
+      routingSelected = sel.value;
+      localStorage.setItem('routing-pack', routingSelected);
+      var pack = routingData.packs.filter(function (p) {
+        return p.id === routingSelected; })[0];
+      if (!pack) return;
+      info.textContent = pack.name + ' — ' + pack.size +
+        (pack.installed ? ' · ✅ already installed (adding again rebuilds it)' : '');
+      warn.textContent = pack.warning ? '⚠️ ' + pack.warning : '';
+      warn.style.display = pack.warning ? 'block' : 'none';
+    }
+    sel.onchange = syncSelection;
+    syncSelection();
+    addBtn.onclick = function () {
+      var pack = routingData.packs.filter(function (p) {
+        return p.id === routingSelected; })[0];
+      if (!pack) return;
+      if ((pack.kind === 'region' || pack.kind === 'us') &&
+          !confirm(pack.warning + '\n\nStart ' + pack.name + ' now?')) return;
+      showRoutingError('');
+      addBtn.disabled = true;
+      addBtn.textContent = 'Starting…';
       fetch('/api/routing/download', { method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: btn.getAttribute('data-dl-pack') }) })
-        .then(function () { pollRouting(); });
+        body: JSON.stringify({ id: pack.id }) })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; })
+            .then(function (d) { return { ok: r.ok, status: r.status, d: d }; });
+        })
+        .then(function (res) {
+          if (!res.ok) {
+            showRoutingError(res.d.error ||
+              ('Could not start download (HTTP ' + res.status + ')'));
+            addBtn.disabled = false;
+            addBtn.textContent = '⬇ Add routing pack';
+            return;
+          }
+          routingData = res.d;
+          renderRouting();
+          pollRouting();
+        })
+        .catch(function (e) {
+          showRoutingError('Could not reach the maps backend to start ' +
+            'the download (' + e.message + '). Is the backend running, ' +
+            'and is this the current maps page? Try stopping and ' +
+            'starting Offline Maps from its card, then reopen Routing.');
+          addBtn.disabled = false;
+          addBtn.textContent = '⬇ Add routing pack';
+        });
     };
-  });
+  }
+
   panel.querySelectorAll('[data-del-pack]').forEach(function (btn) {
     btn.onclick = function () {
       if (!confirm('Delete this routing pack?')) return;
       fetch('/api/routing/delete', { method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: btn.getAttribute('data-del-pack') }) })
-        .then(function (r) { return r.json(); })
-        .then(function (d) { routingData = d; renderRouting(); });
+        .then(function (r) {
+          return r.json().catch(function () { return {}; })
+            .then(function (d) { return { ok: r.ok, status: r.status, d: d }; });
+        })
+        .then(function (res) {
+          if (!res.ok) {
+            showRoutingError(res.d.error ||
+              ('Delete failed (HTTP ' + res.status + ')'));
+            return;
+          }
+          routingData = res.d;
+          renderRouting();
+        })
+        .catch(function (e) {
+          showRoutingError('Delete failed — backend unreachable (' +
+            e.message + ')');
+        });
     };
   });
 }
 
 function loadRouting() {
-  return fetch('/api/routing').then(function (r) { return r.json(); })
-    .then(function (d) { routingData = d; renderRouting(); return d; })
-    .catch(function () {});
+  return fetch('/api/routing')
+    .then(function (r) {
+      return r.json().catch(function () { return {}; })
+        .then(function (d) { return { ok: r.ok, status: r.status, d: d }; });
+    })
+    .then(function (res) {
+      if (!res.ok || !res.d.packs) {
+        showRoutingError('Routing status unavailable (HTTP ' + res.status +
+          '). The maps backend may be an older version — stop and start ' +
+          'Offline Maps from its card after updating the backend.');
+        return null;
+      }
+      routingData = res.d;
+      renderRouting();
+      return res.d;
+    })
+    .catch(function (e) {
+      showRoutingError('Could not load routing status — backend ' +
+        'unreachable (' + e.message + ')');
+      return null;
+    });
 }
 function pollRouting() {
   loadRouting().then(function (d) {
-    if (d && (d.download.state === 'engine' ||
-              d.download.state === 'downloading' ||
-              d.download.state === 'building')) {
+    if (d && routingBusy()) {
       setTimeout(pollRouting, 1500);
     } else if (d && d.download.state === 'done' && routeDest) {
       fetchRoute();
@@ -588,7 +737,7 @@ function pollRouting() {
 function openRouting() {
   document.getElementById('routing-panel').style.display = 'block';
   renderRouting();
-  loadRouting();
+  loadRouting().then(function (d) { if (d && routingBusy()) pollRouting(); });
 }
 document.getElementById('routing-btn').onclick = function () {
   var panel = document.getElementById('routing-panel');
