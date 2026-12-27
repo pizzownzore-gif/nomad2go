@@ -41,3 +41,16 @@ echo "    This downloads only your region's tiles — can take a while."
   "$DATA_DIR/map.pmtiles" --bbox="$MAP_BBOX" --maxzoom="$MAP_MAXZOOM"
 
 echo "==> Offline map ready: $(du -h "$DATA_DIR/map.pmtiles" | cut -f1)"
+
+echo "==> Installing offline routing engine (Valhalla)..."
+# Debian has no valhalla package; pyvalhalla ships an aarch64 wheel
+# with the engine + binaries. Venv under APP_DIR; maps server.py
+# picks it up from there. Failure is non-fatal: maps still work and
+# the Routing panel retries engine setup on first pack download.
+if python3 -m venv "$APP_DIR/.venv" 2>/dev/null; then
+  "$APP_DIR/.venv/bin/pip" install --quiet pyvalhalla==3.9.3 \
+    && echo "    routing engine ready" \
+    || echo "    routing engine install failed — Routing panel will retry"
+else
+  echo "    python3-venv unavailable — Routing panel will set up the engine later"
+fi

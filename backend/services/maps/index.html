@@ -25,6 +25,13 @@ html,body,#map{margin:0;height:100%}
 #beacon-arrow{font-size:44px;line-height:1;transition:transform .25s linear}
 #beacon-dist{font-size:24px;font-weight:700}
 #beacon-sub{opacity:.85;font-size:13px}
+#routing-panel,#route-panel{position:absolute;z-index:5;left:8px;right:8px;bottom:8px;max-height:55%;overflow:auto;background:rgba(20,28,38,.96);color:#fff;border-radius:14px;padding:14px 16px;font:14px system-ui;box-shadow:0 2px 10px rgba(0,0,0,.45);display:none}
+#routing-panel button,#route-panel button{border:0;border-radius:8px;padding:9px 12px;background:#2e8b57;color:#fff;cursor:pointer;margin:4px 4px 4px 0}
+#routing-panel button.danger,#route-panel button.danger{background:#a33}
+#route-panel button.seg{background:#33465c}
+#route-panel button.seg.active{background:#b7791f}
+#route-maneuvers{margin:8px 0;padding-left:22px}
+#route-maneuvers li{margin:5px 0}
 #beacon button{border:0;border-radius:8px;padding:9px 12px;background:#a33;color:#fff;cursor:pointer}
 </style>
 </head>
@@ -36,9 +43,22 @@ html,body,#map{margin:0;height:100%}
   <button id="list-pins" type="button">Pins</button>
   <button id="mesh-toggle" type="button">📡 Mesh</button>
   <button id="mesh-refresh" type="button" style="display:none">↻ Refresh nodes</button>
+  <button id="routing-btn" type="button">🧭 Routing</button>
 </div>
 <div id="mesh-status"></div>
 <div id="pins-list"></div>
+<div id="routing-panel"></div>
+<div id="route-panel">
+  <div id="route-title"><strong>Directions</strong></div>
+  <div>
+    <button class="seg active" data-costing="auto" type="button">🚗 Drive</button>
+    <button class="seg" data-costing="pedestrian" type="button">🚶 Walk</button>
+    <button class="seg" data-costing="bicycle" type="button">🚲 Bike</button>
+    <button class="danger" id="route-clear" type="button">Clear route</button>
+  </div>
+  <div id="route-summary"></div>
+  <ol id="route-maneuvers"></ol>
+</div>
 <div id="beacon">
   <div id="beacon-arrow">⬆</div>
   <div><div id="beacon-dist">—</div><div id="beacon-sub">Waiting for GPS…</div></div>
@@ -121,12 +141,15 @@ function renderPins() {
       '<div class="pin-form"><strong>' + esc(pin.name) + '</strong><br>' +
       esc(pin.category) + ' · ' + pin.lat.toFixed(5) + ', ' + pin.lng.toFixed(5) +
       '<br><br><button data-nav="' + pin.id + '">🧭 Navigate</button> ' +
+      '<button data-dir="' + pin.id + '">🚗 Directions</button> ' +
       '<button class="danger" data-del="' + pin.id + '">Delete</button></div>');
     popup.on('open', function () {
       var btn = popup.getElement().querySelector('[data-del]');
       if (btn) btn.onclick = function () { deletePin(pin.id); popup.remove(); };
       var nav = popup.getElement().querySelector('[data-nav]');
       if (nav) nav.onclick = function () { popup.remove(); startBeacon(pin); };
+      var dir = popup.getElement().querySelector('[data-dir]');
+      if (dir) dir.onclick = function () { popup.remove(); startRoute(pin); };
     });
     pinMarkers[pin.id] = new maplibregl.Marker({ element: pinElement(pin.category) })
       .setLngLat([pin.lng, pin.lat]).setPopup(popup).addTo(map);
@@ -295,6 +318,9 @@ map.on('load', function () {
   map.addLayer({ id: 'beacon-line', type: 'line', source: 'beacon-line',
     paint: { 'line-color': '#c0392b', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
   drawBeaconLine();
+  map.addSource('route-line', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] } } });
+  map.addLayer({ id: 'route-line', type: 'line', source: 'route-line',
+    paint: { 'line-color': '#2470c9', 'line-width': 5, 'line-opacity': 0.85 } });
 });
 
 // --- Meshtastic public node pins (cached on the phone via /api/mesh) ---
@@ -336,8 +362,16 @@ function renderMesh() {
     if (n.hardware) lines += '<br>' + esc(n.hardware);
     if (n.role) lines += ' · ' + esc(n.role);
     if (n.distanceKm != null) lines += '<br>' + n.distanceKm + ' km from refresh point';
-    lines += '<br><small>Node data: Meshtastic public map</small></div>';
+    lines += '<br><br><button data-mesh-dir="1">🚗 Directions</button>' +
+      '<br><small>Node data: Meshtastic public map</small></div>';
     var popup = new maplibregl.Popup({ offset: 10 }).setHTML(lines);
+    popup.on('open', function () {
+      var b = popup.getElement().querySelector('[data-mesh-dir]');
+      if (b) b.onclick = function () {
+        popup.remove();
+        startRoute({ name: n.name, lat: n.lat, lng: n.lng });
+      };
+    });
     meshMarkers.push(new maplibregl.Marker({ element: el })
       .setLngLat([n.lng, n.lat]).setPopup(popup).addTo(map));
   });
@@ -383,6 +417,182 @@ document.getElementById('mesh-refresh').onclick = function () {
 
 if (meshOn) loadMesh();
 renderMesh();
+
+// --- Offline turn-by-turn routing (Valhalla packs via /api/route) ---
+var routeDest = null;
+var routeCosting = 'auto';
+var routingData = null;
+
+function fmtKm(km) {
+  if (km < 0.16) return Math.round(km * 3280.84 / 10) * 10 + ' ft';
+  return (km * 0.621371).toFixed(km < 16 ? 2 : 1) + ' mi';
+}
+function fmtMins(min) {
+  if (min < 60) return Math.round(min) + ' min';
+  return Math.floor(min / 60) + ' h ' + Math.round(min % 60) + ' min';
+}
+
+function drawRoute(shape) {
+  var data = { type: 'Feature', geometry: { type: 'LineString',
+    coordinates: shape || [] } };
+  if (map.getSource('route-line')) map.getSource('route-line').setData(data);
+}
+
+function startRoute(dest) {
+  routeDest = dest;
+  document.getElementById('route-panel').style.display = 'block';
+  document.getElementById('route-title').innerHTML =
+    '<strong>Directions to ' + esc(dest.name || 'point') + '</strong>';
+  fetchRoute();
+}
+
+function fetchRoute() {
+  if (!routeDest) return;
+  var sum = document.getElementById('route-summary');
+  var list = document.getElementById('route-maneuvers');
+  sum.textContent = 'Routing…';
+  list.innerHTML = '';
+  var from = myPos || map.getCenter();
+  var body = { from: { lat: from.lat, lng: from.lng },
+               to: { lat: routeDest.lat, lng: routeDest.lng },
+               costing: routeCosting };
+  fetch('/api/route', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) })
+    .then(function (r) { return r.json().then(function (d) {
+      return { ok: r.ok, d: d }; }); })
+    .then(function (res) {
+      if (!res.ok) {
+        sum.textContent = res.d.error || 'Routing failed.';
+        if (res.d.code === 'no_pack' || res.d.code === 'no_engine') {
+          openRouting();
+        }
+        return;
+      }
+      var d = res.d;
+      sum.textContent = fmtKm(d.distanceKm) + ' · ' +
+        fmtMins(d.durationMin) +
+        (myPos ? '' : ' (from map center — enable GPS for your location)');
+      list.innerHTML = '';
+      d.maneuvers.forEach(function (m) {
+        var li = document.createElement('li');
+        li.textContent = m.instruction +
+          (m.distanceKm ? ' — ' + fmtKm(m.distanceKm) : '');
+        list.appendChild(li);
+      });
+      drawRoute(d.shape);
+      if (d.shape && d.shape.length) {
+        var b = new maplibregl.LngLatBounds(d.shape[0], d.shape[0]);
+        d.shape.forEach(function (c) { b.extend(c); });
+        map.fitBounds(b, { padding: 40 });
+      }
+    })
+    .catch(function () { sum.textContent = 'Routing failed — is the backend running?'; });
+}
+
+document.querySelectorAll('#route-panel .seg').forEach(function (btn) {
+  btn.onclick = function () {
+    document.querySelectorAll('#route-panel .seg').forEach(function (b) {
+      b.classList.remove('active'); });
+    btn.classList.add('active');
+    routeCosting = btn.getAttribute('data-costing');
+    fetchRoute();
+  };
+});
+document.getElementById('route-clear').onclick = function () {
+  routeDest = null;
+  drawRoute([]);
+  document.getElementById('route-panel').style.display = 'none';
+};
+
+// Long-press / right-click anywhere: directions to that point.
+map.on('contextmenu', function (e) {
+  startRoute({ name: 'map point', lat: e.lngLat.lat, lng: e.lngLat.lng });
+});
+
+function renderRouting() {
+  var panel = document.getElementById('routing-panel');
+  if (!routingData) { panel.innerHTML = '<strong>🧭 Offline routing</strong><br>Loading…'; return; }
+  var html = '<strong>🧭 Offline turn-by-turn routing</strong>' +
+    '<br>Download a state routing pack once, then get driving / ' +
+    'walking / cycling directions offline. Long-press the map or tap ' +
+    'Directions on a pin or mesh node.';
+  routingData.packs.forEach(function (pack) {
+    html += '<div style="margin-top:10px"><strong>' + esc(pack.name) +
+      '</strong> · ' + esc(pack.size);
+    if (pack.installed) {
+      html += ' · ✅ installed (' +
+        (pack.installedBytes / 1048576).toFixed(0) + ' MB)';
+      if (routingData.canManage) {
+        html += ' <button class="danger" data-del-pack="' + pack.id +
+          '">Delete</button>';
+      }
+    } else if (routingData.canManage) {
+      html += ' <button data-dl-pack="' + pack.id +
+        '">Download routing pack</button>';
+    } else {
+      html += ' · not installed (download from the host phone)';
+    }
+    html += '</div>';
+  });
+  var dl = routingData.download || {};
+  if (dl.state === 'engine') html += '<div>Setting up routing engine…</div>';
+  if (dl.state === 'downloading') {
+    html += '<div>Downloading… ' + (dl.downloaded / 1048576).toFixed(0) +
+      (dl.total ? ' / ' + (dl.total / 1048576).toFixed(0) : '') + ' MB</div>';
+  }
+  if (dl.state === 'error') html += '<div>⚠️ ' + esc(dl.error || 'download failed') + '</div>';
+  html += '<div><button class="danger" id="routing-close">Close</button></div>';
+  panel.innerHTML = html;
+  panel.querySelector('#routing-close').onclick = function () {
+    panel.style.display = 'none';
+  };
+  panel.querySelectorAll('[data-dl-pack]').forEach(function (btn) {
+    btn.onclick = function () {
+      fetch('/api/routing/download', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: btn.getAttribute('data-dl-pack') }) })
+        .then(function () { pollRouting(); });
+    };
+  });
+  panel.querySelectorAll('[data-del-pack]').forEach(function (btn) {
+    btn.onclick = function () {
+      if (!confirm('Delete this routing pack?')) return;
+      fetch('/api/routing/delete', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: btn.getAttribute('data-del-pack') }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { routingData = d; renderRouting(); });
+    };
+  });
+}
+
+function loadRouting() {
+  return fetch('/api/routing').then(function (r) { return r.json(); })
+    .then(function (d) { routingData = d; renderRouting(); return d; })
+    .catch(function () {});
+}
+function pollRouting() {
+  loadRouting().then(function (d) {
+    if (d && (d.download.state === 'engine' ||
+              d.download.state === 'downloading')) {
+      setTimeout(pollRouting, 1500);
+    } else if (d && d.download.state === 'done' && routeDest) {
+      fetchRoute();
+    }
+  });
+}
+function openRouting() {
+  document.getElementById('routing-panel').style.display = 'block';
+  renderRouting();
+  loadRouting();
+}
+document.getElementById('routing-btn').onclick = function () {
+  var panel = document.getElementById('routing-panel');
+  if (panel.style.display === 'block') panel.style.display = 'none';
+  else openRouting();
+};
+
 
 loadPins();
 </script>

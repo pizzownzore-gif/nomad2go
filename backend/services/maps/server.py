@@ -14,12 +14,24 @@ Meshtastic public node pins:
                              filter to radius, cache. Local-only.
 Node data: Meshtastic public map (meshtastic.liamcottle.net), nodes
 heard via MQTT. Cached in <data_dir>/mesh-nodes.json.
+
+Offline turn-by-turn routing (Valhalla):
+  GET  /api/routing           -> packs, installed state, download state
+  POST /api/routing/download  -> {id} download pack + engine. Local-only.
+  POST /api/routing/delete    -> {id} remove pack. Local-only.
+  POST /api/route             -> {from,to,costing} route via installed pack
+Routing packs are prebuilt Valhalla tile tars (GitHub Release assets)
+stored in <data_dir>/routing/. The engine is pyvalhalla (aarch64 wheel)
+installed into <app_dir>/.venv by the recipe or on first pack download.
+Remote shared-mode viewers may route; only local may download/delete.
 """
+import glob
 import gzip
 import json
 import math
 import os
 import sys
+import subprocess
 import threading
 import time
 import uuid
@@ -131,6 +143,170 @@ def fetch_mesh(lat, lng, radius_km):
     return kept[:MESH_MAX_NODES]
 
 
+# ---- offline routing (Valhalla) ------------------------------------
+ROUTING_DIR = os.path.join(DATA_DIR, "routing")
+ROUTING_LOCK = threading.Lock()
+ROUTING_PACKS = [
+    {"id": "georgia", "name": "Georgia",
+     "url": "https://github.com/pizzownzore-gif/nomad2go/releases/"
+            "download/routing-v1/georgia-tiles.tar.gz",
+     "size": "~220 MB download, ~585 MB on phone"},
+]
+PYVALHALLA_VERSION = "3.9.3"
+ROUTE_DL = {"state": "idle", "pack": None, "downloaded": 0, "total": 0,
+            "error": None}
+_ACTORS = {}
+
+
+def pack_path(pack_id):
+    return os.path.join(ROUTING_DIR, pack_id + "-tiles.tar")
+
+
+def engine_available():
+    for pat in (os.path.join(APP_DIR, ".venv", "lib", "python*",
+                             "site-packages"),
+                os.path.join(APP_DIR, "pylibs")):
+        for d in glob.glob(pat):
+            if d not in sys.path:
+                sys.path.insert(0, d)
+    try:
+        import valhalla  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def ensure_engine():
+    """Install pyvalhalla into a venv under APP_DIR if missing."""
+    if engine_available():
+        return True
+    venv = os.path.join(APP_DIR, ".venv")
+    pip = os.path.join(venv, "bin", "pip")
+    if not os.path.exists(pip):
+        subprocess.run([sys.executable, "-m", "venv", venv],
+                       check=True, timeout=300)
+    subprocess.run([pip, "install", "--quiet",
+                    "pyvalhalla==" + PYVALHALLA_VERSION],
+                   check=True, timeout=900)
+    return engine_available()
+
+
+def routing_status(can_manage):
+    packs = []
+    for pack in ROUTING_PACKS:
+        path = pack_path(pack["id"])
+        installed = os.path.isfile(path)
+        packs.append({
+            "id": pack["id"], "name": pack["name"], "size": pack["size"],
+            "installed": installed,
+            "installedBytes": os.path.getsize(path) if installed else 0,
+        })
+    return {"packs": packs, "engine": engine_available(),
+            "canManage": can_manage, "download": dict(ROUTE_DL)}
+
+
+def download_pack(pack):
+    try:
+        ROUTE_DL.update(state="engine", pack=pack["id"], downloaded=0,
+                        total=0, error=None)
+        ensure_engine()
+        ROUTE_DL.update(state="downloading")
+        os.makedirs(ROUTING_DIR, exist_ok=True)
+        tmp = pack_path(pack["id"]) + ".part"
+        req = Request(pack["url"],
+                      headers={"User-Agent": "nomad2go-routing"})
+        done = 0
+        with urlopen(req, timeout=120) as resp:
+            ROUTE_DL["total"] = int(resp.headers.get("Content-Length") or 0)
+            stream = gzip.GzipFile(fileobj=resp) \
+                if pack["url"].endswith(".gz") else resp
+            with open(tmp, "wb") as f:
+                while True:
+                    chunk = stream.read(262144)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    done += len(chunk)
+                    ROUTE_DL["downloaded"] = done
+        os.replace(tmp, pack_path(pack["id"]))
+        _ACTORS.pop(pack["id"], None)
+        ROUTE_DL.update(state="done")
+    except Exception as e:
+        ROUTE_DL.update(state="error",
+                        error="%s: %s" % (type(e).__name__, e))
+
+
+def decode_polyline6(shape):
+    coords, lat, lng, i = [], 0, 0, 0
+    while i < len(shape):
+        for is_lng in (False, True):
+            shift = result = 0
+            while True:
+                b = ord(shape[i]) - 63
+                i += 1
+                result |= (b & 0x1f) << shift
+                shift += 5
+                if b < 0x20:
+                    break
+            delta = ~(result >> 1) if result & 1 else result >> 1
+            if is_lng:
+                lng += delta
+            else:
+                lat += delta
+        coords.append([lng / 1e6, lat / 1e6])
+    return coords
+
+
+def get_actor(pack_id):
+    if pack_id not in _ACTORS:
+        from valhalla import Actor, get_config
+        os.makedirs(os.path.join(ROUTING_DIR, "tiles"), exist_ok=True)
+        cfg = get_config(tile_extract=pack_path(pack_id),
+                         tile_dir=os.path.join(ROUTING_DIR, "tiles"))
+        _ACTORS[pack_id] = Actor(cfg)
+    return _ACTORS[pack_id]
+
+
+def compute_route(frm, to, costing):
+    installed = [p for p in ROUTING_PACKS
+                 if os.path.isfile(pack_path(p["id"]))]
+    if not installed:
+        return None, (409, {"error": "No routing pack installed — "
+                            "download one in Routing.", "code": "no_pack"})
+    if not engine_available():
+        return None, (503, {"error": "Routing engine not installed — "
+                            "download a routing pack to set it up.",
+                            "code": "no_engine"})
+    req = {"locations": [{"lat": frm["lat"], "lon": frm["lng"]},
+                         {"lat": to["lat"], "lon": to["lng"]}],
+           "costing": costing, "units": "kilometers",
+           "directions_options": {"units": "kilometers"}}
+    last_err = None
+    for pack in installed:
+        try:
+            with ROUTING_LOCK:
+                result = get_actor(pack["id"]).route(req)
+            trip = result["trip"]
+            leg = trip["legs"][0]
+            return {
+                "distanceKm": trip["summary"]["length"],
+                "durationMin": round(trip["summary"]["time"] / 60, 1),
+                "maneuvers": [{
+                    "instruction": m.get("instruction", ""),
+                    "distanceKm": m.get("length", 0),
+                    "type": m.get("type"),
+                } for m in leg.get("maneuvers", [])],
+                "shape": decode_polyline6(leg["shape"]),
+                "pack": pack["id"],
+            }, None
+        except Exception as e:
+            last_err = e
+    return None, (422, {"error": "No route found — the start or "
+                        "destination may be outside the downloaded "
+                        "routing pack area. (%s)" % last_err,
+                        "code": "no_route"})
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -148,6 +324,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/pins":
             with PINS_LOCK:
                 self.send_json(200, {"pins": load_pins()})
+            return
+        if path == "/api/routing":
+            local = self.client_address[0] in ("127.0.0.1", "::1")
+            self.send_json(200, routing_status(local))
             return
         if path == "/api/mesh":
             with MESH_LOCK:
@@ -201,6 +381,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/mesh/refresh":
             self.refresh_mesh()
             return
+        if path in ("/api/route", "/api/routing/download",
+                    "/api/routing/delete"):
+            self.routing_post(path)
+            return
         if path != "/api/pins":
             self.send_error(404)
             return
@@ -233,6 +417,64 @@ class Handler(BaseHTTPRequestHandler):
             pins.append(pin)
             save_pins(pins)
         self.send_json(201, {"pin": pin})
+
+    def routing_post(self, path):
+        local = self.client_address[0] in ("127.0.0.1", "::1")
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 8192:
+                raise ValueError("bad length")
+            data = json.loads(self.rfile.read(length))
+        except (ValueError, TypeError):
+            self.send_json(400, {"error": "invalid request"})
+            return
+        if path == "/api/route":
+            try:
+                frm = {"lat": float(data["from"]["lat"]),
+                       "lng": float(data["from"]["lng"])}
+                to = {"lat": float(data["to"]["lat"]),
+                      "lng": float(data["to"]["lng"])}
+                for pt in (frm, to):
+                    if not (-90 <= pt["lat"] <= 90 and
+                            -180 <= pt["lng"] <= 180):
+                        raise ValueError("bad coordinates")
+                costing = str(data.get("costing") or "auto")
+                if costing not in ("auto", "pedestrian", "bicycle"):
+                    raise ValueError("bad costing")
+            except (ValueError, KeyError, TypeError):
+                self.send_json(400, {"error": "invalid route request"})
+                return
+            result, err = compute_route(frm, to, costing)
+            if err:
+                self.send_json(err[0], err[1])
+            else:
+                self.send_json(200, result)
+            return
+        # download/delete spend host storage/data — local-only.
+        if not local:
+            self.send_json(403, {"error": "routing pack management is "
+                                 "local-only"})
+            return
+        pack = next((p for p in ROUTING_PACKS
+                     if p["id"] == data.get("id")), None)
+        if not pack:
+            self.send_json(404, {"error": "no such routing pack"})
+            return
+        if path == "/api/routing/delete":
+            _ACTORS.pop(pack["id"], None)
+            try:
+                os.remove(pack_path(pack["id"]))
+            except OSError:
+                pass
+            self.send_json(200, routing_status(True))
+            return
+        if ROUTE_DL["state"] in ("engine", "downloading"):
+            self.send_json(409, {"error": "download already running"})
+            return
+        threading.Thread(target=download_pack, args=(pack,),
+                         daemon=True).start()
+        self.send_json(202, routing_status(True))
+
 
     def refresh_mesh(self):
         # Refresh spends the host phone's data — local-only, like the
