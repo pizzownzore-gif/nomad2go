@@ -25,6 +25,14 @@ downloaded from Geofabrik, Valhalla tiles are built locally, and
 only the tile tar stays in <data_dir>/routing/. The engine is pyvalhalla (aarch64 wheel)
 installed into <app_dir>/.venv by the recipe or on first pack download.
 Remote shared-mode viewers may route; only local may download/delete.
+
+Address/place search:
+  GET /api/geocode?q=&lat=&lng= -> Nominatim results, cached on disk
+Search only runs on an explicit user search, and the query is sent to
+OpenStreetMap's Nominatim service (that's how online geocoding works).
+Remote shared-mode users may search too — it's their own query, same
+as routing. Successful searches are cached in
+<data_dir>/geocode-cache.json so repeats work offline.
 """
 import glob
 import gzip
@@ -38,7 +46,7 @@ import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
 PORT = int(sys.argv[1])
@@ -52,6 +60,11 @@ MESH_LOCK = threading.Lock()
 MESH_API = os.environ.get("MESH_API_URL", "https://meshtastic.liamcottle.net/api/v1/nodes")
 MESH_SOURCE = "Meshtastic public map (meshtastic.liamcottle.net)"
 MESH_MAX_NODES = 500
+GEOCODE_FILE = os.path.join(DATA_DIR, "geocode-cache.json")
+GEOCODE_LOCK = threading.Lock()
+NOMINATIM_URL = os.environ.get(
+    "NOMINATIM_URL", "https://nominatim.openstreetmap.org/search")
+GEOCODE_MAX_ENTRIES = 500
 
 TYPES = {
     ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
@@ -143,6 +156,78 @@ def fetch_mesh(lat, lng, radius_km):
         })
     kept.sort(key=lambda n: n["distanceKm"])
     return kept[:MESH_MAX_NODES]
+
+
+# ---- address search (Nominatim + on-disk cache) --------------------
+def _geocode_key(q):
+    return " ".join(q.lower().split())
+
+
+def load_geocode_cache():
+    try:
+        with open(GEOCODE_FILE) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_geocode_cache(cache):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = GEOCODE_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(cache, f)
+    os.replace(tmp, GEOCODE_FILE)
+
+
+def geocode(q, lat=None, lng=None):
+    """Return (results, cached). Raises on network/service failure.
+
+    Cache-first: a repeat search never touches the network, so it
+    works offline. Only an explicit user search reaches Nominatim.
+    """
+    key = _geocode_key(q)
+    with GEOCODE_LOCK:
+        entry = load_geocode_cache().get(key)
+    if entry and isinstance(entry.get("results"), list):
+        return entry["results"], True
+    params = "q=%s&format=jsonv2&limit=5&addressdetails=1" % quote(q)
+    if lat is not None and lng is not None:
+        # Bias (not restrict) toward the current map view.
+        params += "&viewbox=%.4f,%.4f,%.4f,%.4f&bounded=0" % (
+            lng - 0.5, lat + 0.5, lng + 0.5, lat - 0.5)
+    req = Request(NOMINATIM_URL + "?" + params, headers={
+        # Nominatim usage policy: identify the app, no bulk use.
+        "User-Agent": "N.O.M.A.D. 2 Go offline maps "
+                      "(github.com/pizzownzore-gif/nomad2go)",
+        "Accept-Language": "en",
+    })
+    with urlopen(req, timeout=15) as resp:
+        raw = json.loads(resp.read())
+    results = []
+    for r in raw if isinstance(raw, list) else []:
+        try:
+            rlat, rlng = float(r["lat"]), float(r["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (-90 <= rlat <= 90 and -180 <= rlng <= 180):
+            continue
+        results.append({
+            "name": str(r.get("display_name") or r.get("name") or "")[:200],
+            "lat": rlat, "lng": rlng,
+            "type": r.get("type"), "class": r.get("class") or r.get("category"),
+        })
+    with GEOCODE_LOCK:
+        cache = load_geocode_cache()
+        cache[key] = {"query": q, "results": results,
+                      "cachedAt": int(time.time())}
+        if len(cache) > GEOCODE_MAX_ENTRIES:
+            oldest = sorted(cache.items(),
+                            key=lambda kv: kv[1].get("cachedAt", 0))
+            for old_key, _ in oldest[:len(cache) - GEOCODE_MAX_ENTRIES]:
+                del cache[old_key]
+        save_geocode_cache(cache)
+    return results, False
 
 
 # ---- offline routing (Valhalla) ------------------------------------
@@ -645,7 +730,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        path = unquote(urlparse(self.path).path)
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        if path == "/api/geocode":
+            self.geocode_get(parse_qs(parsed.query))
+            return
         if path == "/api/pins":
             with PINS_LOCK:
                 self.send_json(200, {"pins": load_pins()})
@@ -811,6 +900,35 @@ class Handler(BaseHTTPRequestHandler):
                          daemon=True).start()
         self.send_json(202, routing_status(True))
 
+
+    def geocode_get(self, params):
+        q = (params.get("q") or [""])[0].strip()
+        if not (2 <= len(q) <= 120):
+            self.send_json(400, {"error": "search text must be 2-120 "
+                                 "characters", "results": []})
+            return
+        lat = lng = None
+        try:
+            if params.get("lat") and params.get("lng"):
+                lat = float(params["lat"][0])
+                lng = float(params["lng"][0])
+                if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+                    lat = lng = None
+        except (TypeError, ValueError):
+            lat = lng = None
+        try:
+            results, cached = geocode(q, lat, lng)
+        except Exception as e:
+            self.send_json(502, {
+                "error": "Address search needs internet and this search "
+                         "isn't saved yet (%s). Pick a saved pin, tap "
+                         "the map, or use My location instead."
+                         % type(e).__name__,
+                "results": [], "cached": False, "offline": True})
+            return
+        self.send_json(200, {"results": results, "cached": cached,
+                             "source": "saved search" if cached else
+                             "OpenStreetMap Nominatim"})
 
     def refresh_mesh(self):
         # Refresh spends the host phone's data — local-only, like the

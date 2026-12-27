@@ -139,7 +139,11 @@ other devices should open, like `http://192.168.1.50:8080/`.
   (Georgia: ~344 MB download on Wi-Fi, a few minutes to build,
   ~585 MB kept; the download is deleted after). All 50 states + DC.
   Then long-press the map or tap Directions on a pin/mesh node for
-  driving, walking or cycling directions with no signal.
+  driving, walking or cycling directions with no signal. Start and
+  end can each be your GPS location, a saved pin, a tap on the map,
+  or an address/place search (search uses OpenStreetMap Nominatim
+  while online; successful searches are saved on the phone so
+  repeats work offline).
 - **Offline Maps** can show public **Meshtastic** node pins: tap
   📡 Mesh, then ↻ Refresh nodes while online to cache nodes near
   you (node data: Meshtastic public map); offline, the map shows

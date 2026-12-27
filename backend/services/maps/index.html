@@ -8,7 +8,7 @@
 <style>
 html,body,#map{margin:0;height:100%}
 #note{position:absolute;z-index:2;left:8px;bottom:8px;background:rgba(255,255,255,.85);padding:4px 8px;font:12px system-ui;border-radius:6px}
-#pins-bar{position:absolute;z-index:3;left:8px;top:8px;display:flex;gap:6px;font:14px system-ui}
+#pins-bar{position:absolute;z-index:3;left:8px;top:8px;display:flex;flex-wrap:wrap;gap:6px;font:14px system-ui;max-width:calc(100% - 70px)}
 #pins-bar button{border:0;border-radius:8px;padding:9px 12px;background:#1c2733;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
 #pins-bar button.active{background:#b7791f}
 #mesh-status{position:absolute;z-index:3;left:8px;bottom:34px;background:rgba(255,255,255,.92);padding:5px 9px;font:12px system-ui;border-radius:6px;display:none;max-width:80%}
@@ -25,7 +25,7 @@ html,body,#map{margin:0;height:100%}
 #beacon-arrow{font-size:44px;line-height:1;transition:transform .25s linear}
 #beacon-dist{font-size:24px;font-weight:700}
 #beacon-sub{opacity:.85;font-size:13px}
-#routing-panel,#route-panel{position:absolute;z-index:5;left:8px;right:8px;bottom:8px;max-height:55%;overflow:auto;background:rgba(20,28,38,.96);color:#fff;border-radius:14px;padding:14px 16px;font:14px system-ui;box-shadow:0 2px 10px rgba(0,0,0,.45);display:none}
+#routing-panel,#route-panel{position:absolute;z-index:5;left:8px;right:8px;bottom:8px;max-height:72%;overflow:auto;background:rgba(20,28,38,.96);color:#fff;border-radius:14px;padding:14px 16px;font:14px system-ui;box-shadow:0 2px 10px rgba(0,0,0,.45);display:none}
 #routing-panel button,#route-panel button{border:0;border-radius:8px;padding:9px 12px;background:#2e8b57;color:#fff;cursor:pointer;margin:4px 4px 4px 0}
 #routing-panel button.danger,#route-panel button.danger{background:#a33}
 #route-panel button.seg{background:#33465c}
@@ -36,6 +36,20 @@ html,body,#map{margin:0;height:100%}
 #routing-error{display:none;background:#5c1a1a;border:1px solid #c0392b;color:#ffd7d7;border-radius:8px;padding:10px 12px;margin:10px 0;white-space:pre-wrap;word-break:break-word}
 #routing-warn{display:none;background:#5c4a1a;border:1px solid #b7791f;color:#ffe9b8;border-radius:8px;padding:10px 12px;margin:10px 0}
 #beacon button{border:0;border-radius:8px;padding:9px 12px;background:#a33;color:#fff;cursor:pointer}
+#route-panel button.small{background:#33465c;padding:7px 10px;font-size:13px}
+#route-panel button.small.armed{background:#b7791f}
+#route-panel button.route-go{background:#2e8b57;font-weight:700}
+.route-field{margin:8px 0}
+.route-field label{font-weight:700;display:block;margin-bottom:4px}
+.route-row{display:flex;gap:6px}
+.route-row input{flex:1;min-width:0;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #556;font:15px system-ui}
+.route-row select{max-width:42%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #556;font:14px system-ui}
+.route-results{display:none;margin-top:6px;background:rgba(255,255,255,.08);border-radius:8px;overflow:hidden}
+.route-results div{padding:9px 11px;border-bottom:1px solid rgba(255,255,255,.12);cursor:pointer}
+.route-results div:last-child{border-bottom:0}
+.route-results div.note{cursor:default;opacity:.85;font-size:13px}
+#route-msg{display:none;background:#5c4a1a;border:1px solid #b7791f;color:#ffe9b8;border-radius:8px;padding:9px 11px;margin:8px 0}
+.route-dot{width:16px;height:16px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 </style>
 </head>
 <body>
@@ -46,18 +60,51 @@ html,body,#map{margin:0;height:100%}
   <button id="list-pins" type="button">Pins</button>
   <button id="mesh-toggle" type="button">📡 Mesh</button>
   <button id="mesh-refresh" type="button" style="display:none">↻ Refresh nodes</button>
-  <button id="routing-btn" type="button">🧭 Routing</button>
+  <button id="directions-btn" type="button">🚗 Directions</button>
+  <button id="routing-btn" type="button">🧭 Routing packs</button>
 </div>
 <div id="mesh-status"></div>
 <div id="pins-list"></div>
 <div id="routing-panel"></div>
 <div id="route-panel">
   <div id="route-title"><strong>Directions</strong></div>
+  <div class="route-field">
+    <label for="route-start-input">Start</label>
+    <div class="route-row">
+      <input id="route-start-input" type="text" autocomplete="off"
+             placeholder="Address or place…">
+      <button class="small" id="route-start-search" type="button">🔍 Search</button>
+    </div>
+    <div class="route-row" style="margin-top:6px">
+      <button class="small" id="route-start-gps" type="button">📍 My location</button>
+      <button class="small" id="route-start-tap" type="button">👆 Tap map</button>
+      <select id="route-start-pin"><option value="">📌 Saved pin…</option></select>
+    </div>
+    <div class="route-results" id="route-start-results"></div>
+  </div>
+  <div><button class="small" id="route-swap" type="button">⇅ Swap start / end</button></div>
+  <div class="route-field">
+    <label for="route-end-input">End</label>
+    <div class="route-row">
+      <input id="route-end-input" type="text" autocomplete="off"
+             placeholder="Address or place…">
+      <button class="small" id="route-end-search" type="button">🔍 Search</button>
+    </div>
+    <div class="route-row" style="margin-top:6px">
+      <button class="small" id="route-end-gps" type="button">📍 My location</button>
+      <button class="small" id="route-end-tap" type="button">👆 Tap map</button>
+      <select id="route-end-pin"><option value="">📌 Saved pin…</option></select>
+    </div>
+    <div class="route-results" id="route-end-results"></div>
+  </div>
+  <div id="route-msg"></div>
   <div>
+    <button class="route-go" id="route-go" type="button">🧭 Route</button>
     <button class="seg active" data-costing="auto" type="button">🚗 Drive</button>
     <button class="seg" data-costing="pedestrian" type="button">🚶 Walk</button>
     <button class="seg" data-costing="bicycle" type="button">🚲 Bike</button>
-    <button class="danger" id="route-clear" type="button">Clear route</button>
+    <button class="danger" id="route-clear" type="button">Clear</button>
+    <button class="small" id="route-close" type="button">Close</button>
   </div>
   <div id="route-summary"></div>
   <ol id="route-maneuvers"></ol>
@@ -169,6 +216,7 @@ function renderPins() {
     };
     list.appendChild(row);
   });
+  populateRoutePinSelects();
 }
 
 function loadPins() {
@@ -197,6 +245,13 @@ document.getElementById('list-pins').onclick = function () {
 };
 
 map.on('click', function (e) {
+  if (armPick) {
+    var which = armPick;
+    setArmPick(null);
+    setRoutePoint(which, { name: 'Map point ' + e.lngLat.lat.toFixed(5) +
+      ', ' + e.lngLat.lng.toFixed(5), lat: e.lngLat.lat, lng: e.lngLat.lng });
+    return;
+  }
   if (!addingPin) return;
   addingPin = false;
   addBtn.classList.remove('active');
@@ -422,9 +477,12 @@ if (meshOn) loadMesh();
 renderMesh();
 
 // --- Offline turn-by-turn routing (Valhalla packs via /api/route) ---
-var routeDest = null;
+var routeStart = null;   // {name, lat, lng}
+var routeEnd = null;
 var routeCosting = 'auto';
 var routingData = null;
+var armPick = null;      // 'start' | 'end' while waiting for a map tap
+var routeMarkers = {};
 
 function fmtKm(km) {
   if (km < 0.16) return Math.round(km * 3280.84 / 10) * 10 + ' ft';
@@ -441,23 +499,183 @@ function drawRoute(shape) {
   if (map.getSource('route-line')) map.getSource('route-line').setData(data);
 }
 
-function startRoute(dest) {
-  routeDest = dest;
+function routeMsg(msg) {
+  var el = document.getElementById('route-msg');
+  el.textContent = msg || '';
+  el.style.display = msg ? 'block' : 'none';
+}
+
+function routePoint(which) { return which === 'start' ? routeStart : routeEnd; }
+
+function drawRouteMarkers() {
+  ['start', 'end'].forEach(function (which) {
+    if (routeMarkers[which]) { routeMarkers[which].remove(); delete routeMarkers[which]; }
+    var pt = routePoint(which);
+    if (!pt) return;
+    var el = document.createElement('div');
+    el.className = 'route-dot';
+    el.style.background = which === 'start' ? '#2e8b57' : '#c0392b';
+    routeMarkers[which] = new maplibregl.Marker({ element: el })
+      .setLngLat([pt.lng, pt.lat]).addTo(map);
+  });
+}
+
+// Set one endpoint. The route panel is static DOM (never rebuilt by
+// polls), so inputs/selects here cannot be wiped mid-typing.
+function setRoutePoint(which, pt) {
+  if (which === 'start') routeStart = pt; else routeEnd = pt;
+  document.getElementById('route-' + which + '-input').value =
+    pt ? pt.name : '';
+  document.getElementById('route-' + which + '-results').style.display = 'none';
+  drawRouteMarkers();
+  if (routeStart && routeEnd) fetchRoute();
+  else routeMsg(routeStart
+    ? 'Now choose an end: search, 📍 My location, a saved pin, or tap the map.'
+    : 'Now choose a start: 📍 My location, a saved pin, tap the map, or search an address.');
+}
+
+function setArmPick(which) {
+  armPick = which;
+  ['start', 'end'].forEach(function (w) {
+    var btn = document.getElementById('route-' + w + '-tap');
+    btn.classList.toggle('armed', armPick === w);
+    btn.textContent = armPick === w ? '👆 Tap the map…' : '👆 Tap map';
+  });
+  if (which) routeMsg('Tap the map to set the ' + which + ' point.');
+}
+
+function populateRoutePinSelects() {
+  ['start', 'end'].forEach(function (which) {
+    var sel = document.getElementById('route-' + which + '-pin');
+    if (!sel || document.activeElement === sel) return;
+    var keep = sel.value;
+    sel.innerHTML = '<option value="">📌 Saved pin…</option>';
+    pins.forEach(function (pin) {
+      var opt = document.createElement('option');
+      opt.value = pin.id;
+      opt.textContent = pin.name;
+      sel.appendChild(opt);
+    });
+    sel.value = keep;
+  });
+}
+
+function useMyLocation(which) {
+  if (!window.isSecureContext) {
+    routeMsg('GPS needs a secure page — open Offline Maps on the host ' +
+      'phone (127.0.0.1) instead of a LAN address, or pick a pin / ' +
+      'tap the map / search an address.');
+    return;
+  }
+  if (!navigator.geolocation) {
+    routeMsg('This browser has no GPS support — pick a pin, tap the ' +
+      'map, or search an address.');
+    return;
+  }
+  routeMsg('Getting GPS location…');
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    myPos = { lng: pos.coords.longitude, lat: pos.coords.latitude };
+    routeMsg('');
+    setRoutePoint(which, { name: '📍 My location',
+      lat: myPos.lat, lng: myPos.lng });
+  }, function (err) {
+    routeMsg(err.code === 1
+      ? 'Location permission denied. Allow location for this site in ' +
+        'the browser settings (in Brave: tap the lock/site icon in ' +
+        'the address bar), or pick a pin / tap the map / search.'
+      : 'GPS unavailable right now — pick a pin, tap the map, or ' +
+        'search an address.');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+
+function searchAddress(which) {
+  var input = document.getElementById('route-' + which + '-input');
+  var box = document.getElementById('route-' + which + '-results');
+  var q = input.value.trim();
+  if (q.length < 2) { routeMsg('Type an address or place to search.'); return; }
+  routeMsg('');
+  box.style.display = 'block';
+  box.innerHTML = '<div class="note">Searching…</div>';
+  var c = map.getCenter();
+  fetch('/api/geocode?q=' + encodeURIComponent(q) +
+        '&lat=' + c.lat + '&lng=' + c.lng)
+    .then(function (r) {
+      return r.json().catch(function () { return {}; })
+        .then(function (d) { return { ok: r.ok, d: d }; });
+    })
+    .then(function (res) {
+      box.innerHTML = '';
+      if (!res.ok) {
+        var note = document.createElement('div');
+        note.className = 'note';
+        note.textContent = '⚠️ ' + (res.d.error || 'Search failed.');
+        box.appendChild(note);
+        return;
+      }
+      if (!res.d.results.length) {
+        box.innerHTML = '<div class="note">No matches — try adding ' +
+          'the town and state.</div>';
+        return;
+      }
+      res.d.results.forEach(function (r) {
+        var row = document.createElement('div');
+        row.textContent = r.name;
+        row.onclick = function () {
+          setRoutePoint(which, { name: r.name, lat: r.lat, lng: r.lng });
+        };
+        box.appendChild(row);
+      });
+      var src = document.createElement('div');
+      src.className = 'note';
+      src.textContent = res.d.cached
+        ? 'Saved search — works offline.'
+        : 'Found online via OpenStreetMap; saved for offline repeats.';
+      box.appendChild(src);
+    })
+    .catch(function () {
+      box.innerHTML = '<div class="note">⚠️ Search unreachable — ' +
+        'backend offline? Saved searches, pins, map tap and GPS ' +
+        'still work.</div>';
+    });
+}
+
+function openDirections() {
   document.getElementById('route-panel').style.display = 'block';
+  populateRoutePinSelects();
+}
+
+// Pin / mesh-node Directions: prefill End; Start defaults to GPS only
+// if already known — never silently to the map center.
+function startRoute(dest) {
+  openDirections();
   document.getElementById('route-title').innerHTML =
     '<strong>Directions to ' + esc(dest.name || 'point') + '</strong>';
-  fetchRoute();
+  if (!routeStart && myPos) {
+    routeStart = { name: '📍 My location', lat: myPos.lat, lng: myPos.lng };
+    document.getElementById('route-start-input').value = routeStart.name;
+  }
+  setRoutePoint('end', { name: dest.name || 'Point',
+    lat: dest.lat, lng: dest.lng });
+  if (!routeStart) {
+    routeMsg('Choose a start: 📍 My location, a saved pin, tap the ' +
+      'map, or search an address.');
+  }
 }
 
 function fetchRoute() {
-  if (!routeDest) return;
   var sum = document.getElementById('route-summary');
   var list = document.getElementById('route-maneuvers');
+  if (!routeStart || !routeEnd) {
+    routeMsg(!routeStart && !routeEnd
+      ? 'Choose a start and an end first.'
+      : (!routeStart ? 'Choose a start first.' : 'Choose an end first.'));
+    return;
+  }
+  routeMsg('');
   sum.textContent = 'Routing…';
   list.innerHTML = '';
-  var from = myPos || map.getCenter();
-  var body = { from: { lat: from.lat, lng: from.lng },
-               to: { lat: routeDest.lat, lng: routeDest.lng },
+  var body = { from: { lat: routeStart.lat, lng: routeStart.lng },
+               to: { lat: routeEnd.lat, lng: routeEnd.lng },
                costing: routeCosting };
   fetch('/api/route', { method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -474,8 +692,8 @@ function fetchRoute() {
       }
       var d = res.d;
       sum.textContent = fmtKm(d.distanceKm) + ' · ' +
-        fmtMins(d.durationMin) +
-        (myPos ? '' : ' (from map center — enable GPS for your location)');
+        fmtMins(d.durationMin) + ' — ' + routeStart.name +
+        ' → ' + routeEnd.name;
       list.innerHTML = '';
       d.maneuvers.forEach(function (m) {
         var li = document.createElement('li');
@@ -493,18 +711,67 @@ function fetchRoute() {
     .catch(function () { sum.textContent = 'Routing failed — is the backend running?'; });
 }
 
+['start', 'end'].forEach(function (which) {
+  var input = document.getElementById('route-' + which + '-input');
+  // Editing the text invalidates the previously chosen point so a
+  // stale coordinate is never routed to by accident.
+  input.addEventListener('input', function () {
+    if (which === 'start') routeStart = null; else routeEnd = null;
+    drawRouteMarkers();
+  });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') searchAddress(which);
+  });
+  document.getElementById('route-' + which + '-search').onclick =
+    function () { searchAddress(which); };
+  document.getElementById('route-' + which + '-gps').onclick =
+    function () { useMyLocation(which); };
+  document.getElementById('route-' + which + '-tap').onclick =
+    function () { setArmPick(armPick === which ? null : which); };
+  var pinSel = document.getElementById('route-' + which + '-pin');
+  pinSel.onchange = function () {
+    var id = pinSel.value;
+    var pin = pins.filter(function (p) { return p.id === id; })[0];
+    if (pin) setRoutePoint(which,
+      { name: '📌 ' + pin.name, lat: pin.lat, lng: pin.lng });
+    pinSel.value = '';
+  };
+});
+document.getElementById('route-swap').onclick = function () {
+  var tmp = routeStart;
+  routeStart = routeEnd;
+  routeEnd = tmp;
+  document.getElementById('route-start-input').value =
+    routeStart ? routeStart.name : '';
+  document.getElementById('route-end-input').value =
+    routeEnd ? routeEnd.name : '';
+  drawRouteMarkers();
+  if (routeStart && routeEnd) fetchRoute();
+};
+document.getElementById('route-go').onclick = fetchRoute;
+document.getElementById('directions-btn').onclick = function () {
+  var panel = document.getElementById('route-panel');
+  if (panel.style.display === 'block') panel.style.display = 'none';
+  else openDirections();
+};
+
 document.querySelectorAll('#route-panel .seg').forEach(function (btn) {
   btn.onclick = function () {
     document.querySelectorAll('#route-panel .seg').forEach(function (b) {
       b.classList.remove('active'); });
     btn.classList.add('active');
     routeCosting = btn.getAttribute('data-costing');
-    fetchRoute();
+    if (routeStart && routeEnd) fetchRoute();
   };
 });
 document.getElementById('route-clear').onclick = function () {
-  routeDest = null;
   drawRoute([]);
+  document.getElementById('route-summary').textContent = '';
+  document.getElementById('route-maneuvers').innerHTML = '';
+  routeMsg('');
+};
+document.getElementById('route-close').onclick = function () {
+  setArmPick(null);
   document.getElementById('route-panel').style.display = 'none';
 };
 
@@ -794,7 +1061,7 @@ function pollRouting() {
   loadRouting().then(function (d) {
     if (d && routingBusy()) {
       setTimeout(pollRouting, 1500);
-    } else if (d && d.download.state === 'done' && routeDest) {
+    } else if (d && d.download.state === 'done' && routeStart && routeEnd) {
       fetchRoute();
     }
   });
